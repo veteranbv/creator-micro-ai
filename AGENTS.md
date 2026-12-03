@@ -34,3 +34,9 @@ Reviewers (Codex, Claude Code, humans) apply these to every PR.
 - At most three nitpicks per review; skip what the test suite and publication checks already enforce.
 - Do not label synthetic or fixture tests as hardware validation.
 - Start the summary with the number of findings; say plainly when nothing needs fixing.
+
+### Review Gate Exemptions (Option A)
+
+As of 2026-12-02, the vendored exact-version review evaluator exempts two low-risk PR classes from requiring a manual `@codex review` request or completion (all other checks, thread resolution, and anti-attribution rules still apply):
+- `docs_only`: PRs touching only `README.md` or `docs/**/*.md`.
+- `dependabot_patch_or_dev`: PRs authored by `dependabot[bot]` touching only dependency manifests/lockfiles for patch or dev-only updates.
