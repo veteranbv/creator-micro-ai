@@ -3,7 +3,9 @@ name: Dependabot Auto-Merge
 # Automatically enables GitHub auto-merge (squash) on Dependabot minor/patch
 # PRs for application/tooling ecosystems. Required CI checks and branch
 # protection still gate every merge; major bumps, docker-compose stacks, and
-# OpenTofu provider bumps remain manual.
+# OpenTofu provider bumps remain manual. Changes under .github/ (such as
+# GitHub Actions bumps) intentionally stay non-exempt from review-gate;
+# auto-merge waits until owner-requested review passes.
 #
 # Trust: `pull_request_target` never checks out or executes PR code. It reads
 # Dependabot metadata from GitHub's API and calls `gh pr merge --auto`.
@@ -34,6 +36,7 @@ jobs:
           (steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
            steps.metadata.outputs.update-type == 'version-update:semver-minor') &&
           steps.metadata.outputs.package-ecosystem != 'docker-compose' &&
+          steps.metadata.outputs.package-ecosystem != 'docker_compose' &&
           steps.metadata.outputs.package-ecosystem != 'opentofu'
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
