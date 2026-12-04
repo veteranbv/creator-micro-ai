@@ -1,17 +1,87 @@
 name: CI
 on:
-  push:
-    branches: [main]
   pull_request:
 permissions:
   contents: read
-# Cancel superseded PR validation only; every main run keeps its own group.
+# Cancel superseded PR validation runs.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      workflows: ${{ steps.classify.outputs.workflows }}
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed paths
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" != "pull_request" ] || [ -z "${BASE_SHA}" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            {
+              echo "docs_only=false"
+              echo "workflows=true"
+              echo "code=true"
+            } >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          changed=$(git diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}")
+          if [ -z "${changed}" ]; then
+            {
+              echo "docs_only=false"
+              echo "workflows=true"
+              echo "code=true"
+            } >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          workflows=false
+          code=false
+          while IFS= read -r path; do
+            [ -z "${path}" ] && continue
+            case "${path}" in
+              tests/*)
+                code=true
+                ;;
+              .github/*)
+                workflows=true
+                ;;
+              *.md|docs/*|LICENSE|LICENSE-*|.gitignore)
+                ;;
+              *)
+                code=true
+                ;;
+            esac
+          done <<< "${changed}"
+
+          docs_only=false
+          if [ "${workflows}" = "false" ] && [ "${code}" = "false" ]; then
+            docs_only=true
+          fi
+
+          {
+            echo "docs_only=${docs_only}"
+            echo "workflows=${workflows}"
+            echo "code=${code}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Classified paths: docs_only=${docs_only} workflows=${workflows} code=${code}"
+
   # Cheap workflow checks stay on Linux; macOS minutes cost several times more.
   workflow-policy:
+    needs: [changes]
+    if: needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -37,6 +107,8 @@ jobs:
         # Offline static audit; intentional exceptions carry an inline reason.
         run: '"$RUNNER_TEMP/zizmor" --offline .github/workflows'
   tests:
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -53,14 +125,26 @@ jobs:
         run: bash scripts/test.sh
   quality:
     if: always()
-    needs: [workflow-policy, tests]
+    needs: [changes, workflow-policy, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Require every check to pass
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_WORKFLOWS: ${{ needs.changes.outputs.workflows }}
+          RUN_CODE: ${{ needs.changes.outputs.code }}
           POLICY_RESULT: ${{ needs.workflow-policy.result }}
           RESULT: ${{ needs.tests.result }}
         run: |
-          test "$POLICY_RESULT" = success
-          test "$RESULT" = success
+          set -euo pipefail
+          test "$CHANGES_RESULT" = success
+          expected_policy="skipped"
+          if [ "$RUN_WORKFLOWS" = "true" ]; then expected_policy="success"; fi
+          expected_tests="skipped"
+          if [ "$RUN_CODE" = "true" ]; then expected_tests="success"; fi
+          if [ "$POLICY_RESULT" != "$expected_policy" ] || [ "$RESULT" != "$expected_tests" ]; then
+            echo "::error::workflow-policy=${POLICY_RESULT} (expected ${expected_policy}) tests=${RESULT} (expected ${expected_tests})"
+            exit 1
+          fi
+          echo "quality aggregate OK (workflows=${RUN_WORKFLOWS}, code=${RUN_CODE})"
