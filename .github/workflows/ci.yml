@@ -55,10 +55,14 @@ jobs:
               tests/*)
                 code=true
                 ;;
+              .github/scripts/*)
+                workflows=true
+                code=true
+                ;;
               .github/*)
                 workflows=true
                 ;;
-              *.md|docs/*|LICENSE|LICENSE-*|.gitignore)
+              *.md|LICENSE|LICENSE-*|.gitignore)
                 ;;
               *)
                 code=true
@@ -77,6 +81,22 @@ jobs:
             echo "code=${code}"
           } >> "${GITHUB_OUTPUT}"
           echo "Classified paths: docs_only=${docs_only} workflows=${workflows} code=${code}"
+
+  # Privacy and publication scans stay unconditional so docs-only and
+  # workflow-only PRs cannot bypass credential or metadata checks.
+  content-safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Privacy and publication scans
+        run: |
+          set -euo pipefail
+          python3 scripts/privacy_check.py
+          python3 scripts/publication_check.py --all-history
 
   # Cheap workflow checks stay on Linux; macOS minutes cost several times more.
   workflow-policy:
@@ -125,13 +145,14 @@ jobs:
         run: bash scripts/test.sh
   quality:
     if: always()
-    needs: [changes, workflow-policy, tests]
+    needs: [changes, content-safety, workflow-policy, tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Require every check to pass
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
+          SAFETY_RESULT: ${{ needs.content-safety.result }}
           RUN_WORKFLOWS: ${{ needs.changes.outputs.workflows }}
           RUN_CODE: ${{ needs.changes.outputs.code }}
           POLICY_RESULT: ${{ needs.workflow-policy.result }}
@@ -139,6 +160,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$CHANGES_RESULT" = success
+          test "$SAFETY_RESULT" = success
           expected_policy="skipped"
           if [ "$RUN_WORKFLOWS" = "true" ]; then expected_policy="success"; fi
           expected_tests="skipped"
