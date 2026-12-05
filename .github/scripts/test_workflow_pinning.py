@@ -1,14 +1,25 @@
 """Exercise the workflow policy with valid pins and realistic regressions."""
 
+import importlib.util
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_workflow_pinning import scan_workflows  # noqa: E402
+def load_scan_workflows():
+    path = Path(__file__).resolve().parent / "check_workflow_pinning.py"
+    spec = importlib.util.spec_from_file_location("check_workflow_pinning", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module.scan_workflows
+
+
+scan_workflows = load_scan_workflows()
 
 SHA = "a" * 40
 

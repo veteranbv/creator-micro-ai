@@ -130,6 +130,23 @@ test('fixed model shortcut returns before any conversation traversal',()=>{
  assert.doesNotMatch(shortcut,/descendants\(/);
 });
 
+test('Python and Swift sources do not suppress a linter',()=>{
+ const banned=['noqa','swiftlint:disable'];
+ function walk(dir){
+  for(const name of fs.readdirSync(dir)){
+   if(name==='.git'||name==='build'||name==='node_modules')continue;
+   const full=path.join(dir,name);
+   if(fs.statSync(full).isDirectory())walk(full);
+   else if(name.endsWith('.py')||name.endsWith('.swift')){
+    const text=fs.readFileSync(full,'utf8');
+    for(const token of banned)
+     assert.ok(!text.includes(token),`${path.relative(root,full)} contains ${token}. Load a sibling module with importlib.util.spec_from_file_location, as .github/scripts/review_qualification.py does.`);
+   }
+  }
+ }
+ walk(root);
+});
+
 test('bridge errors retain an in-flight activation before canceling its callbacks',()=>{
  const error=read('helper/Sources/main.swift').split('case "error":')[1].split('default:')[0];
  assert.match(error,/if activationInProgress \{ layerSelection\.interruptActivation\(\) \}/);
