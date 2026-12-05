@@ -149,6 +149,17 @@ test('vendor children get one environment allowlist, not the parent shell',()=>{
  assert.ok(!shell.includes('exec env ELECTRON_RUN_AS_NODE=1'),'scripts/device.sh: env without -i keeps parent secrets');
 });
 
+test('tracked files do not cite the private homelab repository',()=>{
+ const files=execFileSync('/usr/bin/git',['ls-files','-z'],{cwd:root}).toString().split('\0').filter(Boolean);
+ const textExt=new Set(['.py','.js','.swift','.yml','.yaml','.md','.sh','.html','.plist','.json','.txt','.vtt']);
+ const needle='veteranbv/'+'homelab';
+ for(const file of files){
+  if(!textExt.has(path.extname(file).toLowerCase()))continue;
+  const text=fs.readFileSync(path.join(root,file),'utf8');
+  assert.ok(!text.toLowerCase().includes(needle),`${file} cites a private project path. Name this public repository or the homelab CLI.`);
+ }
+});
+
 test('bridge errors retain an in-flight activation before canceling its callbacks',()=>{
  const error=read('helper/Sources/main.swift').split('case "error":')[1].split('default:')[0];
  assert.match(error,/if activationInProgress \{ layerSelection\.interruptActivation\(\) \}/);
