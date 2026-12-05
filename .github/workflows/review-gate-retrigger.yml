@@ -12,7 +12,7 @@ name: review-gate-retrigger
 # `issue_comment` workflows always run the default branch's copy of this
 # file, so a pull request cannot change what runs here with `actions: write`.
 # (A `pull_request_review` trigger would run the PR's own copy; it was
-# removed for that reason, Codex P1 on veteranbv/Homelab-Blueprint#13.)
+# removed for that reason.)
 #
 # The canonical gate is the trusted `review-gate-trusted.yml` run
 # (`pull_request_target`). A branch cut before the legacy `review-gate.yml`

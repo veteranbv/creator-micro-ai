@@ -130,6 +130,17 @@ test('fixed model shortcut returns before any conversation traversal',()=>{
  assert.doesNotMatch(shortcut,/descendants\(/);
 });
 
+test('tracked files do not cite the private homelab repository',()=>{
+ const files=execFileSync('/usr/bin/git',['ls-files','-z'],{cwd:root}).toString().split('\0').filter(Boolean);
+ const textExt=new Set(['.py','.js','.swift','.yml','.yaml','.md','.sh','.html','.plist','.json','.txt','.vtt']);
+ const needle='veteranbv/'+'homelab';
+ for(const file of files){
+  if(!textExt.has(path.extname(file).toLowerCase()))continue;
+  const text=fs.readFileSync(path.join(root,file),'utf8');
+  assert.ok(!text.toLowerCase().includes(needle),`${file} cites a private project path. Name this public repository or the homelab CLI.`);
+ }
+});
+
 test('bridge errors retain an in-flight activation before canceling its callbacks',()=>{
  const error=read('helper/Sources/main.swift').split('case "error":')[1].split('default:')[0];
  assert.match(error,/if activationInProgress \{ layerSelection\.interruptActivation\(\) \}/);
