@@ -130,6 +130,18 @@ test('fixed model shortcut returns before any conversation traversal',()=>{
  assert.doesNotMatch(shortcut,/descendants\(/);
 });
 
+test('a successful workspace press is not scheduled again',()=>{
+ const main=read('helper/Sources/main.swift');
+ const start=main.indexOf('func check(_ attempt');
+ const end=main.indexOf('asyncAfter(deadline: .now() + 0.4) { check(0) }');
+ assert.ok(start>0&&end>start,'check() must schedule itself only after the press result');
+ const check=main.slice(start,end);
+ const press=check.indexOf('if pressWorkspaceButton(in: app, mode: mode)');
+ const finish=check.indexOf('finish(true)',press);
+ const again=check.indexOf('check(attempt + 1)');
+ assert.ok(press>0&&finish>press&&again>finish,'Call finish(true) before check(attempt + 1). 8e8dc0a pressed and always rescheduled.');
+});
+
 test('bridge errors retain an in-flight activation before canceling its callbacks',()=>{
  const error=read('helper/Sources/main.swift').split('case "error":')[1].split('default:')[0];
  assert.match(error,/if activationInProgress \{ layerSelection\.interruptActivation\(\) \}/);

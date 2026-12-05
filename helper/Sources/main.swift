@@ -143,8 +143,7 @@ private func activate(_ mode: WorkspaceMode, completion: @escaping (Bool) -> Voi
                     finish(false)
                     return
                 }
-                // Some desktop builds expose no numeric radio value. A successful
-                // targeted press must not be repeated just because state is unreadable.
+                // Some desktop builds expose no numeric radio value.
                 if pressWorkspaceButton(in: app, mode: mode) {
                     finish(true)
                     return
