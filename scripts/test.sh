@@ -26,7 +26,7 @@ if [[ "$(/usr/bin/uname -s)" == Darwin ]]; then
   build/tests/bridge-pipe
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/DeviceBridge.swift \
     helper/Sources/BridgePipe.swift helper/Sources/HelperHealth.swift helper/Sources/SetupWindow.swift \
-    helper/Sources/SetupState.swift helper/Sources/SetupDeviceOperation.swift tests/device-bridge.swift \
+    helper/Sources/SetupState.swift helper/Sources/SetupDeviceOperation.swift helper/Sources/VendorChild.swift tests/device-bridge.swift \
     -module-cache-path build/module-cache -framework AppKit -o build/tests/device-bridge
   build/tests/device-bridge
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/ControllerActions.swift helper/Sources/HelperHealth.swift tests/controller-targets.swift \
@@ -41,11 +41,12 @@ if [[ "$(/usr/bin/uname -s)" == Darwin ]]; then
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/WorkspaceSelection.swift tests/workspace-selection.swift \
     -module-cache-path build/module-cache -o build/tests/workspace-selection
   build/tests/workspace-selection
-  "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/SetupState.swift helper/Sources/SetupDeviceOperation.swift tests/setup-state.swift \
+  "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/SetupState.swift helper/Sources/SetupDeviceOperation.swift \
+    helper/Sources/VendorChild.swift tests/setup-state.swift \
     -module-cache-path build/module-cache -framework AppKit -o build/tests/setup-state
   build/tests/setup-state
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/SetupWindow.swift helper/Sources/SetupState.swift \
-    helper/Sources/SetupDeviceOperation.swift helper/Sources/HelperHealth.swift tests/setup-window.swift \
+    helper/Sources/SetupDeviceOperation.swift helper/Sources/VendorChild.swift helper/Sources/HelperHealth.swift tests/setup-window.swift \
     -module-cache-path build/module-cache -framework AppKit -o build/tests/setup-window
   build/tests/setup-window --render
   build/tests/setup-window --lifecycle

@@ -70,9 +70,7 @@ final class DeviceBridge {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/Applications/input.app/Contents/MacOS/input")
         task.arguments = [script]
-        // Do not pass API keys or other shell environment values into the USB child.
-        task.environment = ["ELECTRON_RUN_AS_NODE": "1", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-                            "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
+        task.environment = VendorChild.environment()
         return task
     }
 
