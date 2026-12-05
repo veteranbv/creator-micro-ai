@@ -130,6 +130,25 @@ test('fixed model shortcut returns before any conversation traversal',()=>{
  assert.doesNotMatch(shortcut,/descendants\(/);
 });
 
+test('vendor children get one environment allowlist, not the parent shell',()=>{
+ const allowlist=read('helper/Sources/VendorChild.swift');
+ const keys=[...allowlist.matchAll(/"([A-Z_]+)":/g)].map(match=>match[1]).sort();
+ assert.deepEqual(keys,['ELECTRON_RUN_AS_NODE','HOME','PATH','TMPDIR']);
+ assert.match(allowlist,/PATH": "\/usr\/bin:\/bin:\/usr\/sbin:\/sbin"/);
+ for(const file of ['helper/Sources/DeviceBridge.swift','helper/Sources/SetupDeviceOperation.swift']){
+  const source=read(file);
+  assert.ok(source.includes('task.environment = VendorChild.environment()'),`${file}: call VendorChild.environment()`);
+  assert.ok(!/task\.environment = \[/.test(source),`${file}: do not inline a child environment`);
+ }
+ const shell=read('scripts/device.sh');
+ const lines=shell.split('\n');
+ const execAt=lines.findIndex(line=>line.startsWith('exec '));
+ assert.equal(lines[execAt],'exec /usr/bin/env -i '+String.fromCharCode(92),'scripts/device.sh: start from env -i, not the parent shell');
+ const assigned=lines.slice(execAt+1).map(line=>line.trim().split('=')[0]).filter(key=>/^[A-Z_]+$/.test(key)).sort();
+ assert.deepEqual(assigned,keys,'scripts/device.sh: pass only VendorChild.environment() keys');
+ assert.ok(!shell.includes('exec env ELECTRON_RUN_AS_NODE=1'),'scripts/device.sh: env without -i keeps parent secrets');
+});
+
 test('bridge errors retain an in-flight activation before canceling its callbacks',()=>{
  const error=read('helper/Sources/main.swift').split('case "error":')[1].split('default:')[0];
  assert.match(error,/if activationInProgress \{ layerSelection\.interruptActivation\(\) \}/);
