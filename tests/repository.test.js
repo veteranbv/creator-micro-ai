@@ -130,6 +130,14 @@ test('fixed model shortcut returns before any conversation traversal',()=>{
  assert.doesNotMatch(shortcut,/descendants\(/);
 });
 
+test('the contributing guide points at the publication scanner instead of restating it',()=>{
+ const text=read('CONTRIBUTING.md');
+ assert.ok(text.includes('scripts/publication_check.py'),'Point contributors at scripts/publication_check.py');
+ assert.ok(text.includes('tests/test_publication.py'),'Point contributors at tests/test_publication.py');
+ for(const phrase of ['escape decoding','URL separator','numeric escape','replacement objects'])
+  assert.ok(!text.includes(phrase),`CONTRIBUTING.md restates the scanner ("${phrase}"). Point at scripts/publication_check.py.`);
+});
+
 test('bridge errors retain an in-flight activation before canceling its callbacks',()=>{
  const error=read('helper/Sources/main.swift').split('case "error":')[1].split('default:')[0];
  assert.match(error,/if activationInProgress \{ layerSelection\.interruptActivation\(\) \}/);
