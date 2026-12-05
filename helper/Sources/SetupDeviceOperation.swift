@@ -17,7 +17,7 @@ final class SetupDeviceOperation {
         task.executableURL = URL(fileURLWithPath: "/Applications/input.app/Contents/MacOS/input")
         task.arguments = [resources.appendingPathComponent("device/configure.js").path, "--setup", command]
         if let backup { task.arguments?.append(backup.path) }
-        task.environment = ["ELECTRON_RUN_AS_NODE": "1", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
+        task.environment = VendorChild.environment()
         task.standardInput = FileHandle.nullDevice
         task.standardOutput = pipe
         task.standardError = FileHandle.nullDevice
