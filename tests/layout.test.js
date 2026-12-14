@@ -33,7 +33,7 @@ function layout(){
   return item;
  }
  const ids=Object.fromEntries(['caps','actions','action-title','action-detail','workspace'].map(id=>[id,element()]));
- const layers=[1,2,3,4].map(n=>{const button=element();button.dataset.layer=String(n);return button;});
+ const layers=[1,2,3,4,5].map(n=>{const button=element();button.dataset.layer=String(n);return button;});
  const document={documentElement:element(),createElement:element,getElementById:id=>ids[id],
   querySelectorAll:selector=>selector==='[data-layer]'?layers:[...ids.caps.children,...ids.actions.children]};
  vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],{document});
@@ -69,6 +69,7 @@ test('layer changes preserve the illustrated controls and matching actions',()=>
   assert.equal(layers.filter(button=>button.attributes['aria-pressed']==='true').length,1);
   assert.deepEqual(ids.caps.children.map(button=>({...button.properties})),before);
  });
+ assert.match(ids.workspace.textContent,/Antigravity desktop/);
 });
 
 test('the clear action key shows symbols with an accessible shortcut name',()=>{

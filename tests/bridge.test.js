@@ -3,39 +3,85 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {PassThrough}=require('node:stream');
 const {EventEmitter}=require('node:events');
-const {commandFrom,frameInput,unwrap,run}=require('../helper/Resources/worklouder_device_bridge');
+const {commandFrom,frameInput,unwrap,run,minLayer,maxLayer,KIT_UNAVAILABLE_EXIT_CODE}=require('../helper/Resources/worklouder_device_bridge');
 test('commands accept only fixed focus tokens and positive integer IDs',()=>{
+  for(const token of ['cc.worklouder.ai.codex','cc.worklouder.ai.chatgpt','cc.worklouder.ai.claude-code','cc.worklouder.ai.claude','cc.worklouder.ai.antigravity']){
+    const c={type:'focus',token,requestId:1};
+    assert.deepEqual(commandFrom(JSON.stringify(c)),c);
+  }
   const c={type:'focus',token:'cc.worklouder.ai.codex',requestId:1};
-  assert.deepEqual(commandFrom(JSON.stringify(c)),c);
   for(const bad of [{...c,token:'__proto__'},{...c,requestId:-1},{...c,type:'shell'},{...c,requestId:'1'},null])
     assert.equal(commandFrom(JSON.stringify(bad)),null);
   assert.equal(commandFrom('x'.repeat(5000)),null);
+  assert.equal(minLayer,1);assert.equal(maxLayer,5);assert.equal(KIT_UNAVAILABLE_EXIT_CODE,2);
 });
-test('framing handles split lines, rejects oversized records and recovers',()=>{
+test('framing handles split lines, exact limits, rejects oversized records and recovers',()=>{
   const stream=new PassThrough(), lines=[];let errors=0;
   frameInput(stream,s=>lines.push(s),()=>errors++);
-  stream.write('ab');stream.write('c\n');stream.write('x'.repeat(9000));stream.write('\nok\n');
-  assert.deepEqual(lines,['abc','ok']);assert.equal(errors,1);
+  stream.write('ab');stream.write('c\n');
+  const exact='y'.repeat(4096);
+  stream.write(exact+'\n');
+  stream.write('x'.repeat(4097)+'\nok\n');
+  stream.write('z'.repeat(3000));stream.write('z'.repeat(2000));stream.write('\nfinal\n');
+  assert.deepEqual(lines,['abc',exact,'ok','final']);assert.equal(errors,2);
 });
 test('RPC failure discards vendor error text',()=>{
   assert.throws(()=>unwrap({ok:false,error:{message:'PRIVATE_SENTINEL'}}),{message:'RPC_FAILED'});
   assert.equal(unwrap({ok:true,value:4}),4);
 });
-test('mock USB emits only protocol data and closes when the parent closes',async()=>{
-  let layer=1, disconnected=0, exited=false, token;
+test('mock USB emits only protocol data, supports Layer 5 and closes when the parent closes',async()=>{
+  let layer=1, disconnected=0, exited=false; const tokens=[];
   const io=new EventEmitter();io.stdin=new PassThrough();io.stdout=new PassThrough();io.exit=()=>{exited=true;};
   let output='';io.stdout.on('data',d=>output+=d);
   const kit={WLDeviceDiscovery:class{findWLDevices(){return [{deviceType:'creator_micro_v2'}];}},
     WLDeviceCommImpl:class{async connect(){return true;}async disconnect(){disconnected++;}},
     WLRPCApi:class{async getDeviceStatus(){return {ok:true,value:{selectedLayerIndex:layer}};}
-      async sendFocusApp(v){token=v.process;layer=2;return {ok:true};}}};
+      async sendFocusApp(v){tokens.push(v.process);layer=v.process==='cc.worklouder.ai.antigravity'?5:2;return {ok:true};}}};
   await run(kit,io);
   await new Promise(r=>setImmediate(r));
   io.stdin.write(JSON.stringify({type:'focus',token:'cc.worklouder.ai.chatgpt',requestId:7})+'\n');
+  io.stdin.write(JSON.stringify({type:'focus',token:'cc.worklouder.ai.antigravity',requestId:8})+'\n');
   await new Promise(r=>setImmediate(r));io.stdin.end();
   await new Promise(r=>setImmediate(r));
-  assert.equal(token,'cc.worklouder.ai.chatgpt');assert.equal(disconnected,1);assert.ok(exited);
-  assert.deepEqual(output.trim().split('\n').map(JSON.parse),[{type:'ready',layer:1},{type:'applied',requestId:7,layer:2}]);
+  assert.deepEqual(tokens,['cc.worklouder.ai.chatgpt','cc.worklouder.ai.antigravity']);assert.equal(disconnected,1);assert.ok(exited);
+  assert.deepEqual(output.trim().split('\n').map(JSON.parse),[
+    {type:'ready',layer:1},
+    {type:'applied',requestId:7,layer:2},
+    {type:'applied',requestId:8,layer:5}
+  ]);
+});
+test('disconnect connection event triggers immediate single recovery without leaking vendor errors',async()=>{
+  const io=new EventEmitter();io.stdin=new PassThrough();io.stdout=new PassThrough();
+  let listener, output='', disconnects=0, unsubscribed=0;
+  const exited=new Promise(resolve=>{io.exit=resolve;});
+  io.stdout.on('data',d=>output+=d);
+  const kit={WLDeviceDiscovery:class{findWLDevices(){return [{deviceType:'creator_micro_v2'}];}},
+    WLDeviceCommImpl:class{
+      onConnectionEvent(cb){listener=cb;return ()=>{unsubscribed++;};}
+      async connect(){return true;}
+      async disconnect(){disconnects++;listener?.({type:1});}
+    },
+    WLRPCApi:class{async getDeviceStatus(){return {ok:true,value:{selectedLayerIndex:5}};}}};
+  await run(kit,io);
+  await new Promise(r=>setImmediate(r));
+  listener({type:0});
+  assert.doesNotMatch(output,/"error"/);
+  listener({type:1,error:{message:'PRIVATE_SENTINEL'}});
+  assert.equal(await exited,1);
+  assert.equal(disconnects,1);assert.equal(unsubscribed,1);
+  assert.doesNotMatch(output,/PRIVATE_SENTINEL/);
+  assert.deepEqual(output.trim().split('\n').map(JSON.parse),[{type:'ready',layer:5},{type:'error'}]);
+  io.stdin.end();
+});
+test('layer above maxLayer triggers recovery without reopening handle',async()=>{
+  const io=new EventEmitter();io.stdin=new PassThrough();io.stdout=new PassThrough();
+  const exited=new Promise(resolve=>{io.exit=resolve;});
+  const kit={WLDeviceDiscovery:class{findWLDevices(){return [{deviceType:'creator_micro_v2'}];}},
+    WLDeviceCommImpl:class{async connect(){return true;}async disconnect(){}},
+    WLRPCApi:class{async getDeviceStatus(){return {ok:true,value:{selectedLayerIndex:6}};}}};
+  await run(kit,io);
+  assert.equal(await exited,1);
+  io.stdin.end();
 });
 test('a stalled vendor operation exits the child for parent recovery',async()=>{
  const io=new EventEmitter();io.stdin=new PassThrough();io.stdout=new PassThrough();

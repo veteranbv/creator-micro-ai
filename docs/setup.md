@@ -4,17 +4,17 @@ This is a community configuration kit for Work Louder's Creator Micro 2. Install
 
 ## Compatibility boundary
 
-The bridge targets Input 0.18.4 and loads its internal device kit. This is not a stable third-party API; other versions may require adaptation. Run the read-only device check below, then record your Input, firmware and desktop app versions in the [physical acceptance checklist](verification.md).
+The bridge targets Input 0.18.4 or newer and loads its internal device kit. This is not a stable third-party API; newer Input updates can still change internal paths or device behavior and require adaptation. Run the read-only device check below, then record your Input, firmware and desktop app versions in the [physical acceptance checklist](verification.md).
 
-The current target apps must be installed at `/Applications/ChatGPT.app` and `/Applications/Claude.app`. This ChatGPT desktop build uses bundle ID `com.openai.codex` and includes Chat, Work and Codex tabs. A different product layout or standalone Codex app is not automatically compatible. UI selectors currently assume English labels and `@` assumes a US keyboard layout.
+The supported target apps are `/Applications/ChatGPT.app`, `/Applications/Claude.app` and `/Applications/Antigravity.app`. Setup requires Input plus at least one supported desktop app; any app you do not install stays optional. This ChatGPT desktop build uses bundle ID `com.openai.codex` and includes Chat, Work and Codex tabs. A different product layout or standalone Codex app is not automatically compatible. UI selectors currently assume English labels and `@` assumes a US keyboard layout.
 
 ## Configure the applications
 
-1. Set your preferred dictation tool's global start/stop shortcut to Control+Shift+D. Use toggle mode: one tap starts recording and another stops it. Enable insertion into the focused app, then verify that the shortcut works from both desktop apps. This shortcut is the kit's convention, not a universal standard.
+1. Set your preferred dictation tool's global start/stop shortcut to Control+Shift+D. Use toggle mode: one tap starts recording and another stops it. Enable insertion into the focused app, then verify that the shortcut works from your supported desktop apps. This shortcut is the kit's convention, not a universal standard.
 2. Verify ChatGPT's default shortcuts in its settings: Control+1 for Chat, Control+3 for Codex, Control+Shift+M for model picker. Remove conflicting custom overrides only after checking what they do. Restart the app if its shortcuts remain stale.
-3. Confirm that both desktop apps expose Search and the model picker. The helper uses the apps' controls rather than a universal chat-search keyboard shortcut.
+3. Confirm that ChatGPT and Claude expose Search and the model picker. In Antigravity, keep default `Command+/` (model selector) and `Command+K` (search conversations); Copy response and Y/X approvals fail closed there until live desktop controls are verified.
 
-Superwhisper is the maintainer's choice and the dictation tool used in testing, not a required dependency. Test alternatives across all four workspaces before relying on them. A tool that only supports hold-to-talk, opens its own editor, or requires manual pasting needs additional configuration and is not a drop-in replacement for this profile.
+Superwhisper is the maintainer's choice and the dictation tool used in testing, not a required dependency. Test alternatives across all five workspaces before relying on them. A tool that only supports hold-to-talk, opens its own editor, or requires manual pasting needs additional configuration and is not a drop-in replacement for this profile.
 
 ## Install a signed download
 
@@ -35,11 +35,11 @@ Open the installed Creator Micro AI app. Setup opens on the first run of a build
 
 Install a signed download as described above, or use the source-build installation below. Downloading or building alone does not install the helper. Keep the installed app in one location when granting permissions.
 
-1. **Your apps:** checks that this helper is installed in Applications, plus the supported Input version and the two desktop apps. Nothing is downloaded or installed silently. **Show this helper in Finder** identifies the exact copy to move or add to permission lists.
+1. **Your apps:** checks that this helper is installed in Applications, plus Input 0.18.4 or newer and at least one supported desktop app (ChatGPT, Claude or Antigravity). Nothing is downloaded or installed silently. **Show this helper in Finder** identifies the exact copy to move or add to permission lists.
 2. **Permissions:** explains Accessibility and Input Monitoring separately, opens each settings pane, and checks this running helper's trust. Add the same installed app in both lists. macOS, not the wizard, handles password or Touch ID prompts. Use **Restart helper after permission changes** when needed.
 3. **Your device:** connect exactly one device by USB and close Input's configuration window. Choose **Check existing profile** first. A matching profile needs no rewrite. Applying or restoring requires a separate confirmation and pauses the helper bridge so it cannot compete for the connection. Applying backs up the current keymap before writing and verifies readback.
 4. **Dictation:** configure Control+Shift+D in your chosen tool and confirm a short disposable-draft test.
-5. **Try it:** confirm the physical layer and key tests yourself. Bluetooth is optional and is labeled untested unless you confirm it. After a disconnect, recheck the profile over USB before finishing.
+5. **Try it:** confirm the physical layer and key tests for the supported apps installed on this Mac; optional uninstalled apps are not expected to open. Bluetooth is optional and is labeled untested unless you confirm it. After a disconnect, recheck the profile over USB before finishing.
 6. **Ready:** shows current checks alongside your confirmations. It cannot finish with missing permissions, a disconnected bridge or an unchecked profile. Closing the window leaves the helper running.
 
 The matching control reference is included in the app and opens locally in your browser. No web connection is needed for the reference. Setup help remains available on every screen.
@@ -58,7 +58,7 @@ Quit any running copy of the helper first. The profile operation must not compet
 bash scripts/device.sh --check
 ```
 
-This reads the device and validates the keymap schema. It does not certify the entire firmware version. Applying **replaces all existing device profiles, macros, lighting and linked-app configuration** with the supplied four-layer profile. A recovery copy is written before the first device write.
+This reads the device and validates the keymap schema. It does not certify the entire firmware version. Applying **replaces all existing device profiles, macros, lighting and linked-app configuration** with the supplied five-layer profile. A recovery copy is written before the first device write.
 
 ```sh
 bash scripts/device.sh --apply
@@ -98,13 +98,13 @@ Rebuilding an ad-hoc-signed app may invalidate Accessibility or Input Monitoring
 
 Do not disable system security features.
 
-Verify the complete physical cycle: 1 → 2 → 3 → 4 → 1. Every transition must select the expected app and view. Device color changes alone do not prove that the bridge is connected. If colors change but no app or view changes, check Input Monitoring as well as Accessibility before rewriting the device profile.
+Verify the complete physical cycle: 1 → 2 → 3 → 4 → 5 → 1. Every transition must select the expected app and view. Device color changes alone do not prove that the bridge is connected. If colors change but no app or view changes, check Input Monitoring as well as Accessibility before rewriting the device profile.
 
 ## Bluetooth operation
 
 On a Bluetooth-capable device, complete the wired setup first. Disconnect USB and connect the device to this Mac over Bluetooth. Leave the same installed helper running; the tested transition did not require a separate helper, profile or permission reset.
 
-Check that the helper reports both permissions trusted and the device bridge connected. With USB still unplugged, test 1 → 2 → 3 → 4 → 1 and all keys across the layers. Then turn the device off and on, let Bluetooth reconnect, and repeat the cycle.
+Check that the helper reports both permissions trusted and the device bridge connected. With USB still unplugged, test 1 → 2 → 3 → 4 → 5 → 1 and all keys across the layers. Then turn the device off and on, let Bluetooth reconnect, and repeat the cycle.
 
 These checks have user-reported passes on the build in the [verification record](verification.md). Continue using USB for profile configuration: writing the profile over Bluetooth has not been tested. Simultaneous USB/Bluetooth connections, multiple devices and sleep/wake recovery are also unverified.
 

@@ -2,12 +2,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const p = require('../device/keymap.json');
-test('four layers share physical controls and a single dictation switch', () => {
-  assert.deepEqual(p.profiles[0].layers.map(l => l.name), ['Codex', 'ChatGPT', 'Claude Code', 'Claude']);
+test('five layers share physical controls, linked apps and a single dictation switch', () => {
+  assert.deepEqual(p.profiles[0].layers.map(l => l.name), ['Codex', 'ChatGPT', 'Claude Code', 'Claude', 'Antigravity']);
+  assert.deepEqual(p.profiles[0].layers.map(({ id }) => id), [0, 1, 2, 3, 4]);
   for (const layer of p.profiles[0].layers) {
     assert.deepEqual(layer.layout, p.profiles[0].layers[0].layout);
     assert.deepEqual(layer.layout.keymap[3], ['KA_A8', 'KC_NONE', 'KC_ENT']);
+    assert.ok(p.linkedApps.some(({ id }) => id === layer.linkedAppId));
   }
+  const antigravity = p.profiles[0].layers[4];
+  assert.equal(antigravity.color, 8150271);
+  assert.equal(antigravity.linkedAppId, 5);
+  assert.equal(p.linkedApps.find(({ id }) => id === 5).process, 'cc.worklouder.ai.antigravity');
   assert.deepEqual(JSON.parse(p.deviceSpecificConfig).mergedKey, { lineIndex: 3, index: 0, direction: 'right' });
 });
 test('dictation has one balanced 40ms chord, with no paste', () => {

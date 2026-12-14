@@ -6,6 +6,7 @@ enum WorkspaceMode: String, CaseIterable {
     case chatgpt
     case claudeCode = "claude-code"
     case claude
+    case antigravity
 
     var processToken: String {
         switch self {
@@ -13,6 +14,7 @@ enum WorkspaceMode: String, CaseIterable {
         case .claudeCode: return "cc.worklouder.ai.claude-code"
         case .claude: return "cc.worklouder.ai.claude"
         case .chatgpt: return "cc.worklouder.ai.chatgpt"
+        case .antigravity: return "cc.worklouder.ai.antigravity"
         }
     }
 
@@ -22,6 +24,7 @@ enum WorkspaceMode: String, CaseIterable {
         case .chatgpt: return 2
         case .claudeCode: return 3
         case .claude: return 4
+        case .antigravity: return 5
         }
     }
 
@@ -29,6 +32,15 @@ enum WorkspaceMode: String, CaseIterable {
         switch self {
         case .codex, .chatgpt: return URL(fileURLWithPath: "/Applications/ChatGPT.app")
         case .claudeCode, .claude: return URL(fileURLWithPath: "/Applications/Claude.app")
+        case .antigravity: return URL(fileURLWithPath: "/Applications/Antigravity.app")
+        }
+    }
+
+    var bundleIdentifier: String {
+        switch self {
+        case .codex, .chatgpt: return "com.openai.codex"
+        case .claudeCode, .claude: return "com.anthropic.claudefordesktop"
+        case .antigravity: return "com.google.antigravity"
         }
     }
 
@@ -52,12 +64,18 @@ final class DeviceBridge {
     private var output: FileHandle?
     private var buffer = Data()
     private var requestID = 0
-    private var stopped = false
+    private var permanentlyStopped = false
+    private var pausedForSetup = false
+    private var pausedForSleep = false
+    private var allowAutoStart = true
     private var nextStart: TimeInterval = 0
     private var failures = 0
     private var readyAt: TimeInterval?
+    private var retryWork: DispatchWorkItem?
+    private var expectedExits: Set<ObjectIdentifier> = []
     private let makeProcess: () -> Process?
     private let uptime: () -> TimeInterval
+    private var shouldStop: Bool { permanentlyStopped || pausedForSetup || pausedForSleep }
 
     init(makeProcess: @escaping () -> Process? = DeviceBridge.makeVendorProcess,
          now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
@@ -75,7 +93,9 @@ final class DeviceBridge {
     }
 
     func start() {
-        guard !stopped, process == nil, uptime() >= nextStart else { return }
+        allowAutoStart = true
+        guard !shouldStop, process == nil, uptime() >= nextStart else { return }
+        cancelRetry()
         guard let task = makeProcess() else {
             failed(.launchFailed)
             return
@@ -98,11 +118,25 @@ final class DeviceBridge {
         }
         task.terminationHandler = { [weak self, weak task] _ in
             DispatchQueue.main.async {
-                guard let self, let task, self.process === task else { return }
+                guard let self, let task else { return }
+                let expected = self.expectedExits.remove(ObjectIdentifier(task)) != nil
+                guard self.process === task else { return }
                 self.closeHandles()
                 self.process = nil
-                if !self.stopped {
-                    self.failed(task.terminationReason == .uncaughtSignal ? .crashed : .exited)
+                if expected {
+                    if !self.shouldStop && self.allowAutoStart { self.start() }
+                    return
+                }
+                if !self.shouldStop {
+                    let reason: HelperHealth.BridgeFailure
+                    if task.terminationReason == .uncaughtSignal {
+                        reason = .crashed
+                    } else if task.terminationStatus == 2 {
+                        reason = .kitUnavailable
+                    } else {
+                        reason = .exited
+                    }
+                    self.failed(reason)
                 }
             }
         }
@@ -122,6 +156,11 @@ final class DeviceBridge {
         }
     }
 
+    private func cancelRetry() {
+        retryWork?.cancel()
+        retryWork = nil
+    }
+
     private func failed(_ reason: HelperHealth.BridgeFailure) {
         // A ready message alone must not reset a rapidly crashing child.
         // Thirty healthy seconds resets the 3, 6, 12, 24, 30-second retry sequence.
@@ -132,7 +171,13 @@ final class DeviceBridge {
         nextStart = uptime() + delay
         onMessage?(BridgeMessage(type: "error", layer: nil, requestId: nil))
         onFailure?(reason)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.start() }
+        cancelRetry()
+        let work = DispatchWorkItem { [weak self] in
+            self?.retryWork = nil
+            self?.start()
+        }
+        retryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     func focus(_ mode: WorkspaceMode) -> Int? {
@@ -153,7 +198,7 @@ final class DeviceBridge {
             buffer.removeSubrange(...newline)
             guard let message = try? JSONDecoder().decode(BridgeMessage.self, from: line),
                   ["ready", "layer", "applied", "error"].contains(message.type),
-                  message.layer == nil || (1...4).contains(message.layer!) else { continue }
+                  message.layer == nil || WorkspaceLayers.validRange.contains(message.layer!) else { continue }
             if message.type == "ready", message.layer != nil, readyAt == nil { readyAt = uptime() }
             onMessage?(message)
         }
@@ -169,20 +214,30 @@ final class DeviceBridge {
         buffer.removeAll()
     }
 
-    func stop() {
-        stopped = true
+    private func suspendChild() {
+        cancelRetry()
         if let readyAt, uptime() - readyAt >= 30 { failures = 0 }
         readyAt = nil
         closeHandles()
-        process?.terminate()
+        if let task = process {
+            expectedExits.insert(ObjectIdentifier(task))
+            task.terminate()
+        }
+    }
+
+    func stop() {
+        permanentlyStopped = true
+        suspendChild()
     }
 
     func pauseForSetup(completion: @escaping (Bool) -> Void) {
-        stop()
+        pausedForSetup = true
+        suspendChild()
         onMessage?(BridgeMessage(type: "error", layer: nil, requestId: nil))
         let deadline = Date().addingTimeInterval(4)
         func check() {
             if process?.isRunning != true {
+                if let task = process { expectedExits.remove(ObjectIdentifier(task)) }
                 closeHandles()
                 process = nil
                 completion(true)
@@ -195,7 +250,36 @@ final class DeviceBridge {
         check()
     }
 
-    func resumeAfterSetup() { stopped = false; start() }
+    func resumeAfterSetup() {
+        pausedForSetup = false
+        allowAutoStart = true
+        start()
+    }
+
+    func pauseForSleep() {
+        guard !permanentlyStopped else { return }
+        let wasActive = process != nil || retryWork != nil
+        pausedForSleep = true
+        suspendChild()
+        if !pausedForSetup && wasActive {
+            onMessage?(BridgeMessage(type: "error", layer: nil, requestId: nil))
+        }
+    }
+
+    func resumeAfterWake(shouldRestart: Bool = true) {
+        guard pausedForSleep else { return }
+        pausedForSleep = false
+        allowAutoStart = shouldRestart
+        failures = 0
+        nextStart = 0
+        if !shouldStop {
+            if process?.isRunning != true {
+                if let task = process { expectedExits.remove(ObjectIdentifier(task)) }
+                process = nil
+            }
+            if shouldRestart { start() }
+        }
+    }
 }
 
 final class HelperLifecycle: NSObject, NSApplicationDelegate {
@@ -258,7 +342,21 @@ final class HelperLifecycle: NSObject, NSApplicationDelegate {
         statusItem?.button?.toolTip = description
     }
     @objc private func openSetup() { setup.present() }
+    @objc private func handleWillSleep(_ notification: Notification) {
+        bridge.pauseForSleep()
+        updateStatus()
+    }
+    @objc private func handleDidWake(_ notification: Notification) {
+        let current = healthSnapshot()
+        bridge.resumeAfterWake(shouldRestart: current.accessibilityTrusted && current.inputMonitoringTrusted)
+        updateStatus()
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        workspaceCenter.addObserver(self, selector: #selector(handleWillSleep(_:)),
+                                    name: NSWorkspace.willSleepNotification, object: nil)
+        workspaceCenter.addObserver(self, selector: #selector(handleDidWake(_:)),
+                                    name: NSWorkspace.didWakeNotification, object: nil)
         if setup.needsFirstRun || CommandLine.arguments.contains("--setup") { setup.present() }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -270,5 +368,8 @@ final class HelperLifecycle: NSObject, NSApplicationDelegate {
         return .terminateNow
     }
     @objc private func quitHelper() { NSApp.terminate(nil) }
-    func applicationWillTerminate(_ notification: Notification) { bridge.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        bridge.stop()
+    }
 }

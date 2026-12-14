@@ -1,5 +1,6 @@
 import Foundation
 import ApplicationServices
+import Carbon
 
 // Standalone fixture runner, matching the existing Swift executable tests.
 // Attribute reads are injected. No app inspection, hotkeys, clipboard access, or UI events.
@@ -589,6 +590,35 @@ enum ControllerTargetTests {
         check(openAIButtons(extraChild).isEmpty, "ChatGPT rejects an unrecognized card structure")
         let missingAction = Tree(children: [0: [1], 1: [2, 3], 2: [4], 3: [8]])
         check(openAIButtons(missingAction).isEmpty, "ChatGPT rejects a partial action form")
+
+        // Lock-screen stub windows return AXApplication equal to root; reject them cleanly.
+        check(ControllerTargetPolicy.isValidWindow(fixtureNodes[1], root: fixtureNodes[0], role: kAXWindowRole, equal: { CFEqual($0, $1) }),
+              "accepts distinct AXWindow elements")
+        check(!ControllerTargetPolicy.isValidWindow(fixtureNodes[0], root: fixtureNodes[0], role: kAXWindowRole, equal: { CFEqual($0, $1) }),
+              "rejects cyclic window equal to application root")
+        check(!ControllerTargetPolicy.isValidWindow(fixtureNodes[1], root: fixtureNodes[0], role: kAXApplicationRole, equal: { CFEqual($0, $1) }),
+              "rejects non-window application stubs")
+        check(!ControllerTargetPolicy.isValidWindow(fixtureNodes[1], root: fixtureNodes[0], role: nil, equal: { CFEqual($0, $1) }),
+              "rejects windows with missing role")
+
+        // Fixed app-scoped shortcuts for ChatGPT and Antigravity; Antigravity Copy and Y/X stay fail-closed.
+        let chatModel = ControllerTargetPolicy.fixedShortcut(actionID: 1, bundleID: "com.openai.codex")
+        check(chatModel?.key == kVK_ANSI_M && chatModel?.flags == [.maskControl, .maskShift],
+              "ChatGPT model picker maps to Control+Shift+M")
+        let agModel = ControllerTargetPolicy.fixedShortcut(actionID: 1, bundleID: "com.google.antigravity")
+        check(agModel?.key == kVK_ANSI_Slash && agModel?.flags == [.maskCommand],
+              "Antigravity model picker maps to Command+/")
+        let agSearch = ControllerTargetPolicy.fixedShortcut(actionID: 5, bundleID: "com.google.antigravity")
+        check(agSearch?.key == kVK_ANSI_K && agSearch?.flags == [.maskCommand],
+              "Antigravity search maps to Command+K")
+        for actionID: UInt32 in [2, 3, 4] {
+            check(ControllerTargetPolicy.fixedShortcut(actionID: actionID, bundleID: "com.google.antigravity") == nil,
+                  "Antigravity Copy and approval actions have no blind shortcut fallback")
+        }
+        for actionID: UInt32 in 1...5 {
+            check(ControllerTargetPolicy.fixedShortcut(actionID: actionID, bundleID: "com.anthropic.claudefordesktop") == nil,
+                  "Claude retains accessibility-based action controls")
+        }
 
         print("\(count) target-selection fixture checks passed")
     }

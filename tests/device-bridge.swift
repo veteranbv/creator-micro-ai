@@ -49,6 +49,7 @@ enum DeviceBridgeTests {
         until("Automatic restart without Reopen") { readyCount == 2 }
         precondition(children.count == 2 && children[1].isRunning)
         precondition(bridge.focus(.claude) != nil)
+        precondition(bridge.focus(.antigravity) != nil)
         var paused: Bool?
         bridge.pauseForSetup { paused = $0 }
         until("Setup pauses and reaps its child") { paused != nil }
@@ -129,6 +130,56 @@ enum DeviceBridgeTests {
         until("Healthy pause resets recovery to three seconds") { stableReady == 7 }
         stable.stop()
         until("Final child stopped") { !stableChildren[6].isRunning }
-        print("PASS: real child signal/restart, pipe delivery, bounded retry, healthy reset, setup pause/resume and quit. No device access.")
+
+        // Exit code 2 identifies missing or incompatible Input device kit separately from USB exits.
+        var kitFailures: [HelperHealth.BridgeFailure] = []
+        let kitBridge = DeviceBridge(makeProcess: {
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath: "/bin/sh")
+            child.arguments = ["-c", "exit 2"]
+            child.environment = [:]
+            return child
+        })
+        kitBridge.onFailure = { kitFailures.append($0) }
+        kitBridge.start()
+        until("Detect exit code 2 kit failure") { kitFailures.count == 1 }
+        precondition(kitFailures[0] == .kitUnavailable)
+        kitBridge.stop()
+
+        // Sleep pauses the bridge cleanly and wake resets accumulated retry backoff.
+        var sleepChildren: [Process] = [], sleepReady = 0, sleepFailures = 0
+        clock = 500
+        let sleepBridge = DeviceBridge(makeProcess: {
+            let child = fixture()
+            sleepChildren.append(child)
+            return child
+        }, now: { clock })
+        sleepBridge.onMessage = { if $0.type == "ready" { sleepReady += 1 } }
+        sleepBridge.onFailure = { _ in sleepFailures += 1 }
+        sleepBridge.start()
+        until("Ready before sleep backoff") { sleepReady == 1 }
+        precondition(kill(sleepChildren[0].processIdentifier, SIGKILL) == 0)
+        until("Accumulate failure before sleep") { sleepFailures == 1 }
+        sleepBridge.pauseForSleep()
+        sleepBridge.resumeAfterWake()
+        // Wake clears backoff immediately without advancing the fake clock.
+        until("Immediate restart on wake") { sleepReady == 2 }
+        precondition(sleepFailures == 1, "Sleep/wake must not record spurious failures")
+        // Wake must not restart while Setup holds the device pause.
+        paused = nil
+        sleepBridge.pauseForSetup { paused = $0 }
+        until("Pause for setup before sleep") { paused == true }
+        sleepBridge.pauseForSleep()
+        sleepBridge.resumeAfterWake()
+        precondition(sleepChildren.count == 2, "Wake must not bypass an active setup pause")
+        sleepBridge.resumeAfterSetup()
+        until("Resume after setup clears pause") { sleepReady == 3 }
+        // Wake without permissions must not launch a child automatically.
+        sleepBridge.pauseForSleep()
+        until("Sleep stops active child") { !sleepChildren[2].isRunning }
+        sleepBridge.resumeAfterWake(shouldRestart: false)
+        precondition(sleepChildren.count == 3, "Wake with shouldRestart=false must not launch without permissions")
+        sleepBridge.stop()
+        print("PASS: real child signal/restart, kit exit, sleep/wake, pipe delivery, bounded retry, healthy reset, setup pause/resume and quit. No device access.")
     }
 }

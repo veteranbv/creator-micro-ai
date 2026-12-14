@@ -34,7 +34,7 @@ FILE_REFERENCES = {
     "gotchas.md", "repository-admin.md", "setup.md", "verification.md", "releases.md",
     "build.sh", "device.sh", "icon.sh", "test.sh", "install.py", "example.py", "fixture.py", "notes.md",
     "release.py", "source.zip", "submission.zip", "code-review.md",
-    "ChatGPT.app", "Claude.app", "input.app", "AI.app",
+    "ChatGPT.app", "Claude.app", "Antigravity.app", "input.app", "AI.app",
 }
 # DNS suffixes also occur in source-language member expressions. Keep these
 # exceptions exact and source-only; do not use them to exempt prose or URLs.

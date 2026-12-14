@@ -118,16 +118,30 @@ test('delayed approval stays bound to the original window and control',()=>{
  assert.ok(press.indexOf('CFEqual(currentWindow, window)') < press.indexOf('AXUIElementPerformAction'));
 });
 
-test('fixed model shortcut returns before any conversation traversal',()=>{
+test('fixed app shortcuts return before any conversation traversal',()=>{
  const source=read('helper/Sources/ControllerActions.swift').split('private func perform')[1];
  const traversal=source.indexOf('let reads = ControllerAccessibility()');
  const shortcut=source.slice(0,traversal);
- assert.match(shortcut,/if id == 1 && !claude/);
+ assert.match(shortcut,/ControllerTargetPolicy\.fixedShortcut\(actionID: id, bundleID: bundleID\)/);
  assert.match(shortcut,/CFEqual\(currentWindow, window\)/);
  assert.match(shortcut,/frontmostApplication\?\.processIdentifier == app\.processIdentifier/);
  assert.match(shortcut,/postToPid\(app\.processIdentifier\)/);
+ assert.match(shortcut,/if antigravity \{/);
  assert.match(shortcut,/return\s+\}/);
  assert.doesNotMatch(shortcut,/descendants\(/);
+});
+
+test('helper enforces single instance, screen-lock pause and sleep/wake recovery',()=>{
+ const mainSource=read('helper/Sources/main.swift');
+ assert.match(mainSource,/exitIfAlreadyRunning\(\)/);
+ assert.match(mainSource,/com\.apple\.screenIsLocked/);
+ assert.match(mainSource,/com\.apple\.screenIsUnlocked/);
+ assert.match(mainSource,/didActivateApplicationNotification/);
+ const bridgeSource=read('helper/Sources/DeviceBridge.swift');
+ assert.match(bridgeSource,/willSleepNotification/);
+ assert.match(bridgeSource,/didWakeNotification/);
+ assert.match(bridgeSource,/bridge\.pauseForSleep\(\)/);
+ assert.match(bridgeSource,/bridge\.resumeAfterWake\(shouldRestart:/);
 });
 
 test('vendor children get one environment allowlist, not the parent shell',()=>{

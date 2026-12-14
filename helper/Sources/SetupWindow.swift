@@ -75,7 +75,7 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
         sidebar.wantsLayer = true
         sidebar.layer?.backgroundColor = NSColor(calibratedRed: 0.07, green: 0.12, blue: 0.18, alpha: 1).cgColor
         sidebar.addArrangedSubview(text("CREATOR\nMICRO AI", size: 23, weight: .bold, color: .white))
-        sidebar.addArrangedSubview(text("One layout.\nFour workspaces.", size: 15, color: .init(white: 0.8, alpha: 1)))
+        sidebar.addArrangedSubview(text("One layout.\nFive workspaces.", size: 15, color: .init(white: 0.8, alpha: 1)))
         for step in SetupState.Step.allCases {
             let label = text("\(step.rawValue + 1)   \(step.title)", size: 14, weight: .medium, color: .white)
             label.tag = step.rawValue + 100
@@ -215,7 +215,7 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
                 image.setAccessibilityLabel("Creator Micro AI app icon")
                 body.addArrangedSubview(image)
             }
-            card("One layout. Four workspaces.", detail: "1  Codex     2  ChatGPT\n3  Claude Code     4  Claude Chat\n\nKeep the same controls as you move between desktop views.")
+            card("One layout. Five workspaces.", detail: "1  Codex     2  ChatGPT\n3  Claude Code     4  Claude Chat\n5  Antigravity\n\nKeep the same controls as you move between desktop views.")
             paragraph("This independent, fan-made companion builds on Work Louder’s Creator Micro 2 and Input. It does not replace their app or firmware.")
             card("Private by design", detail: "No keystroke recording. No clipboard reading. No analytics or runtime action log. Your dictation and AI apps have their own privacy policies.")
             paragraph("Close this window whenever you need. Your setup choices stay on this Mac. Reopen Creator Micro AI to pick up where you left off.")
@@ -226,7 +226,8 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
             card("Work Louder Input", detail: "Checking…", key: "input")
             card("ChatGPT desktop", detail: "Checking…", key: "chatgpt")
             card("Claude desktop", detail: "Checking…", key: "claude")
-            paragraph("This profile targets Input 0.18.4, ChatGPT with Chat/Codex views, and Claude with Chat/Code views. Use a US keyboard layout for the @ key. Other app layouts or Input versions need separate verification.")
+            card("Antigravity desktop", detail: "Checking…", key: "antigravity")
+            paragraph("This profile targets Input 0.18.4 or newer, with optional support for ChatGPT (Chat/Codex), Claude (Chat/Code) and Antigravity. Use a US keyboard layout for the @ key. Other app layouts or Input versions need separate verification.")
             body.addArrangedSubview(button("Get Work Louder Input", action: #selector(openInputWebsite)))
             body.addArrangedSubview(button("Open Applications", action: #selector(openApplications)))
         case .permissions:
@@ -253,14 +254,14 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
             paragraph("Applying replaces all device profiles, macros, lighting and linked-app configuration. We save the previous keymap first and verify the readback. An existing matching profile needs no rewrite. Restart Input after a change to refresh its cached labels.")
         case .dictation:
             card("Control + Shift + D", detail: "One tap starts recording. The next tap stops and inserts into the focused app. Configure this as a global toggle, not hold-to-talk.")
-            paragraph("Superwhisper is the maintainer’s choice, not a requirement. Choose any tool that can use this shortcut and insert into both desktop apps without a manual paste.")
+            paragraph("Superwhisper is the maintainer’s choice, not a requirement. Choose any tool that can use this shortcut and insert into your supported desktop apps without a manual paste.")
             paragraph("In a disposable draft, try three short phrases. Each should appear once. Do not send them. If text repeats, check toggle mode and the single active switch under the wide key.")
             checkbox("Dictation inserts once per tap cycle", key: "dictation", checked: state.dictationConfirmed)
         case .practice:
-            card("First: the four-layer cycle", detail: "With USB connected, cycle 1 → 2 → 3 → 4 → 1. Confirm the foreground app AND its Chat/Code view at every step. Color changes alone do not count.")
-            checkbox("USB: all four app/view transitions work", key: "wired", checked: state.wiredConfirmed)
-            card("Then: your everyday controls", detail: "Use disposable drafts. Check dictation, New chat, Escape, @, Backspace, Undo, ⇧ ↵ and Submit. Test search, model picker, Copy response, all eight joystick directions and the dial.\n\nFor Y/X, use a harmless permission request. Y must choose Allow once; X must deny. With no request, both must leave KEEP THIS DRAFT unchanged.")
-            checkbox("I tested the controls across all four layers", key: "controls", checked: state.controlsConfirmed)
+            card("First: test your layer cycle", detail: "Checking installed apps…", key: "practice-cycle")
+            checkbox("USB: app/view transitions work for installed apps", key: "wired", checked: state.wiredConfirmed)
+            card("Then: your everyday controls", detail: "Use disposable drafts in your installed apps. Check dictation, New chat, Escape, @, Backspace, Undo, ⇧ ↵ and Submit. Test search, model picker, Copy response, all eight joystick directions and the dial.\n\nFor Y/X, use a harmless permission request in ChatGPT or Claude if installed. Y must choose Allow once; X must deny. With no request, or in Antigravity, both must leave KEEP THIS DRAFT unchanged.")
+            checkbox("I tested the controls across installed layers", key: "controls", checked: state.controlsConfirmed)
             card("Bluetooth, if you use it", detail: "Unplug USB and connect over Bluetooth. Repeat the cycle and controls, then power-cycle the device and repeat after reconnection. Leave unchecked if not tested.")
             checkbox("Bluetooth: switching, controls and reconnection work", key: "bluetooth", checked: state.bluetoothConfirmed)
             paragraph("After any disconnection, return to Your device and recheck the profile over USB before finishing. Your completed test confirmations are kept.")
@@ -297,16 +298,35 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
         let input = Bundle(url: URL(fileURLWithPath: "/Applications/input.app"))
         let version = input?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         let kit = FileManager.default.fileExists(atPath: "/Applications/input.app/Contents/Resources/app.asar")
-        let inputReady = version == "0.18.4" && kit
+        let inputReady = SetupState.isSupportedInputVersion(version) && kit
         let chatReady = Bundle(url: URL(fileURLWithPath: "/Applications/ChatGPT.app"))?.bundleIdentifier == "com.openai.codex"
         let claudeReady = Bundle(url: URL(fileURLWithPath: "/Applications/Claude.app"))?.bundleIdentifier == "com.anthropic.claudefordesktop"
+        let antigravityReady = Bundle(url: URL(fileURLWithPath: "/Applications/Antigravity.app"))?.bundleIdentifier == "com.google.antigravity"
+        let anyDesktopReady = chatReady || claudeReady || antigravityReady
         let installed = SetupState.isInstalled(at: Bundle.main.bundleURL, home: FileManager.default.homeDirectoryForCurrentUser)
-        state.appsReady = installed && inputReady && chatReady && claudeReady
+        state.appsReady = SetupState.areAppsReady(installed: installed, inputVersion: version, hasKit: kit,
+                                                  desktopAppsReady: [chatReady, claudeReady, antigravityReady])
+        let missingAppNote = anyDesktopReady
+            ? "Optional: not found in Applications. Its layer stays available if you install it later."
+            : "Needs attention: install at least one supported desktop app (ChatGPT, Claude or Antigravity) in Applications."
         labels["installation"]?.stringValue = installed ? "✓ Running from Applications" :
             "Move Creator Micro AI.app into Applications, quit this copy, then open the installed app. Do this before granting permissions. Existing installations should be kept as recovery copies, not overwritten while running."
-        labels["input"]?.stringValue = inputReady ? "✓ Input 0.18.4 detected" : "Needs attention: install the supported Input 0.18.4 in Applications."
-        labels["chatgpt"]?.stringValue = chatReady ? "✓ Supported ChatGPT app detected. Confirm Chat/Codex views during the test." : "Needs attention: supported ChatGPT desktop not found in Applications."
-        labels["claude"]?.stringValue = claudeReady ? "✓ Claude detected. Confirm Chat/Code views during the test." : "Needs attention: Claude desktop not found in Applications."
+        labels["input"]?.stringValue = inputReady ? "✓ Input \(version ?? "") detected" : "Needs attention: install Work Louder Input 0.18.4 or newer in Applications."
+        labels["chatgpt"]?.stringValue = chatReady ? "✓ Supported ChatGPT app detected. Confirm Chat/Codex views during the test." : missingAppNote
+        labels["claude"]?.stringValue = claudeReady ? "✓ Claude detected. Confirm Chat/Code views during the test." : missingAppNote
+        labels["antigravity"]?.stringValue = antigravityReady ? "✓ Antigravity detected. Model picker (Command+/) and Search (Command+K) use shortcuts; Copy response and Y/X fail closed until verified." : missingAppNote
+        let installedLayers = SetupState.installedLayerLabels(chatReady: chatReady, claudeReady: claudeReady, antigravityReady: antigravityReady)
+        let allFiveInstalled = installedLayers.count == WorkspaceLayers.validRange.count
+        if allFiveInstalled {
+            labels["practice-cycle"]?.stringValue = "With USB connected, cycle 1 → 2 → 3 → 4 → 5 → 1. Confirm the foreground app AND its Chat/Code view at every step. Color changes alone do not count."
+            checks["wired"]?.title = "USB: all five app/view transitions work"
+            checks["controls"]?.title = "I tested the controls across all five layers"
+        } else {
+            let summary = installedLayers.isEmpty ? "your installed desktop apps" : installedLayers.joined(separator: ", ")
+            labels["practice-cycle"]?.stringValue = "With USB connected, cycle 1 → 2 → 3 → 4 → 5 → 1 and confirm the foreground app/view on each installed layer (\(summary)). Optional uninstalled apps are not expected to open. Color changes alone do not count."
+            checks["wired"]?.title = "USB: app/view transitions work for installed apps"
+            checks["controls"]?.title = "I tested the controls across installed layers"
+        }
         labels["accessibility"]?.stringValue = current.accessibilityTitle
         labels["monitoring"]?.stringValue = current.inputMonitoringTitle
         labels["device"]?.stringValue = state.busy ? "Bridge paused while checking the profile." : current.connectionTitle
@@ -397,7 +417,7 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
         }
     }
     @objc private func showHelp() {
-        alert("Let’s get you unstuck", "If the switches are on but nothing happens, remove and re-add the installed Creator Micro AI in BOTH Accessibility and Input Monitoring, enable both, then restart.\n\nIf the bridge is unavailable, check Input 0.18.4 and reconnect the device. Do not rewrite a working profile just because an app did not switch.\n\nYour setup choices are saved locally. Reopen this app to continue.")
+        alert("Let’s get you unstuck", "If the switches are on but nothing happens, remove and re-add the installed Creator Micro AI in BOTH Accessibility and Input Monitoring, enable both, then restart.\n\nIf the bridge is unavailable, check Input 0.18.4 or newer and reconnect the device. Do not rewrite a working profile just because an app did not switch.\n\nYour setup choices are saved locally. Reopen this app to continue.")
     }
     private func alert(_ title: String, _ detail: String) {
         guard let window else { return }
@@ -415,7 +435,7 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
         guard !isBusy, let window else { return }
         let confirmation = NSAlert()
         confirmation.messageText = "Replace this device’s configuration?"
-        confirmation.informativeText = "This replaces ALL profiles, macros, lighting and linked-app configuration with the four-layer setup. Your current keymap is backed up before writing. Keep exactly one device connected by USB."
+        confirmation.informativeText = "This replaces ALL profiles, macros, lighting and linked-app configuration with the five-layer setup. Your current keymap is backed up before writing. Keep exactly one device connected by USB."
         confirmation.addButton(withTitle: "Cancel")
         confirmation.addButton(withTitle: "Back up and replace")
         confirmation.beginSheetModal(for: window) { [weak self] response in
@@ -461,7 +481,7 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
                     if command == "--restore" {
                         self.message = "Saved configuration restored and readback verified. Check the profile before continuing."
                     } else {
-                        self.message = result.matches ? "✓ The device readback matches this four-layer profile. Waiting for the bridge to reconnect if needed." :
+                        self.message = result.matches ? "✓ The device readback matches this five-layer profile. Waiting for the bridge to reconnect if needed." :
                             "The keymap can be read, but it is not this profile. Keep it as-is or deliberately choose to back up and apply."
                     }
                 } else {

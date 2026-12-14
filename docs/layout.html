@@ -26,12 +26,12 @@ footer{border-top:1px solid #34404a;margin-top:35px;padding-top:20px;color:var(-
 @media print{body{background:white;color:black}main{padding:0}.layers,footer{display:none}.boards{grid-template-columns:1fr 1fr;gap:14px}.device{break-inside:avoid}.key{color:white}.key.clear{color:#102432}.detail{background:white}.lower{break-inside:avoid}small{color:#47525e}}
 </style>
 <main>
-<header><div class="eyebrow">Independent fan-made configuration kit</div><h1>One layout. Four workspaces.</h1><p>Built on Work Louder's Creator Micro 2. Tap a key in either illustrated view to see its job. This reference does not send commands to your computer.</p></header>
+<header><div class="eyebrow">Independent fan-made configuration kit</div><h1>One layout. Five workspaces.</h1><p>Built on Work Louder's Creator Micro 2. Tap a key in either illustrated view to see its job. This reference does not send commands to your computer.</p></header>
 <p><a href="https://veteranbv.github.io/creator-micro-ai/demo.html">Watch the 99-second controller demo</a>.</p>
 <nav class="layers" aria-label="Workspace layer">
-<button data-layer="1" aria-pressed="true">1 · Codex</button><button data-layer="2" aria-pressed="false">2 · ChatGPT</button><button data-layer="3" aria-pressed="false">3 · Claude Code</button><button data-layer="4" aria-pressed="false">4 · Claude Chat</button>
+<button data-layer="1" aria-pressed="true">1 · Codex</button><button data-layer="2" aria-pressed="false">2 · ChatGPT</button><button data-layer="3" aria-pressed="false">3 · Claude Code</button><button data-layer="4" aria-pressed="false">4 · Claude Chat</button><button data-layer="5" aria-pressed="false">5 · Antigravity</button>
 </nav><p id="workspace">Layer 1 brings forward Codex inside ChatGPT desktop.</p>
-<div class="boards"><section><h2>What your hands see</h2><small>Illustrated caps matching the physical setup.</small><div class="device caps" id="caps"></div></section><section><h2>What the controls do</h2><small>Matching positions. Same jobs on all four layers.</small><div class="device" id="actions"></div></section></div>
+<div class="boards"><section><h2>What your hands see</h2><small>Illustrated caps matching the physical setup.</small><div class="device caps" id="caps"></div></section><section><h2>What the controls do</h2><small>Matching positions. Same jobs on all five layers.</small><div class="device" id="actions"></div></section></div>
 <section class="detail" aria-live="polite" aria-atomic="true"><strong id="action-title">Dictate</strong><p id="action-detail">The wide clear bar sends Control+Shift+D once per tap. Configure your dictation tool to toggle recording globally and insert into the focused app. The helper adds no paste. Superwhisper is the maintainer's choice, not a required dependency.</p></section>
 <div class="lower"><section><h2>The eight-way joystick</h2><div class="stick"><div>↖<br><kbd>⌘A</kbd><br><small>Select all</small></div><div>↑<br><small>Up arrow</small></div><div>↗<br><kbd>Tab</kbd></div><div>←<br><small>Left arrow</small></div><div class="center">Joystick</div><div>→<br><small>Right arrow</small></div><div>↙<br><kbd>⌘C</kbd><br><small>Copy selection</small></div><div>↓<br><small>Down arrow</small></div><div>↘<br><kbd>⌘V</kbd><br><small>Paste</small></div></div></section><section><h2>Three useful distinctions</h2><p><b>Copy response</b> presses the latest assistant response's Copy control. Joystick <b>⌘C</b> copies your selection.</p><p><b>Y / X</b> act on a visible permission request. Y is <b>Allow once</b>, never Always allow. Missing or ambiguous controls produce no approval.</p><p><b>Layer switching</b> changes apps/views. Other helper actions follow the app currently in front, even if it differs from the selected layer.</p></section></div>
 <figure class="reference-photo"><img src="assets/creator-micro-device.png" width="895" height="880" loading="lazy" alt="The real Creator Micro 2 with the matching installed keycaps and clear dictation bar"><figcaption>The physical setup. USB cable at the top.</figcaption></figure>
@@ -39,19 +39,19 @@ footer{border-top:1px solid #34404a;margin-top:35px;padding-top:20px;color:var(-
 </main>
 <script>
 const controls=[
- ['dial','Large dial','Navigate / Search','round','Turn: Up/Down arrows. Press: search in the supported foreground app. Dial rotation follows the saved device profile.'],
+ ['dial','Large dial','Navigate / Search','round','Turn: Up/Down arrows. Press: search in the supported foreground app (Command+K in Antigravity, or the Search control in ChatGPT and Claude). Dial rotation follows the saved device profile.'],
  ['new','Pencil cap','New chat','','Command+N. Starts a new chat/session where the foreground app supports it.'],
  ['escape','Hand cap','Escape','','Escape. Dismisses a menu or popup according to the foreground app.'],
  ['joystick','Small joystick','8-way joystick','round','Eight directions: arrows on cardinal directions, Select all at upper-left, Tab upper-right, Copy lower-left, Paste lower-right.'],
  ['context','Chain cap','Context @','','Shift+2 inserts @ on the supported US keyboard layout. The foreground app decides which context menu opens.'],
  ['backspace','Left-arrow cap','Backspace','','Deletes backwards in the focused field. Hold repeats character deletion; this is not a delete-word macro.'],
  ['undo','Undo-arrow cap','Undo','','Command+Z in the foreground app.'],
- ['model','Overlapping-circles cap','Choose model','','Opens the model picker: the desktop shortcut in ChatGPT, or the matching model control in Claude.'],
- ['copy','Overlapping-squares cap','Copy response','','Copies the latest recognized assistant response. It does not read the clipboard and is not ordinary Command+C.'],
- ['approve','Y','Allow once','','Approves one visible, uniquely identified permission request in the supported foreground app. Never selects Always allow.'],
- ['deny','X','Deny','','Denies the visible, uniquely identified permission request. It does not type X or submit your draft.'],
+ ['model','Overlapping-circles cap','Choose model','','Opens the model picker: the desktop shortcut in ChatGPT (Control+Shift+M) or Antigravity (Command+/), or the matching model control in Claude.'],
+ ['copy','Overlapping-squares cap','Copy response','','Copies the latest recognized assistant response in ChatGPT or Claude. Fails closed in Antigravity until verified. It does not read the clipboard and is not ordinary Command+C.'],
+ ['approve','Y','Allow once','','Approves one visible, uniquely identified permission request in ChatGPT or Claude. Never selects Always allow. Fails closed in Antigravity until verified.'],
+ ['deny','X','Deny','','Denies the visible, uniquely identified permission request in ChatGPT or Claude. It does not type X or submit your draft. Fails closed in Antigravity until verified.'],
  ['newline','Clear single cap','⇧ ↵','clear','Shift+Return. Inserts a newline in supported composers; it can activate a focused control when the app accepts this modified Return shortcut. This is not plain Return.'],
- ['layer','Layer sensor','Layers','sensor round','The device layer sensor cycles the four workspaces. The helper brings the corresponding desktop view forward.'],
+ ['layer','Layer sensor','Layers','sensor round','The device layer sensor cycles the five workspaces. The helper brings the corresponding desktop view forward.'],
  ['dictate','Wide clear bar','Dictate','wide clear',"The wide clear bar sends Control+Shift+D once per tap. Configure your dictation tool to toggle recording globally and insert into the focused app. The helper adds no paste. Superwhisper is the maintainer's choice, not a required dependency."],
  ['submit','Filled-arrow cap','Submit','','Return. Sends the draft when the composer has focus. In other contexts Return acts on the focused control.']
 ];
@@ -62,8 +62,8 @@ for(const board of ['caps','actions'])for(const [id,cap,title,style] of controls
  b.addEventListener('click',()=>select(id));b.addEventListener('focus',()=>select(id));document.getElementById(board).append(b);
 }
 function select(id){const control=controls.find(c=>c[0]===id);document.getElementById('action-title').textContent=control[2];document.getElementById('action-detail').textContent=control[4];document.querySelectorAll('[data-action]').forEach(b=>{const selected=b.dataset.action===id;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected));});}
-const modes=['Codex inside ChatGPT desktop','Chat inside ChatGPT desktop','Code inside Claude desktop','Chat inside Claude desktop'];
-const colors=['#3b9cff','#31b38b','#d98955','#c57850'];
+const modes=['Codex inside ChatGPT desktop','Chat inside ChatGPT desktop','Code inside Claude desktop','Chat inside Claude desktop','Antigravity desktop'];
+const colors=['#3b9cff','#31b38b','#d98955','#c57850','#7c5cff'];
 document.querySelectorAll('[data-layer]').forEach(button=>button.addEventListener('click',()=>{const index=Number(button.dataset.layer)-1;document.documentElement.style.setProperty('--accent',colors[index]);document.getElementById('workspace').textContent=`Layer ${index+1} brings forward ${modes[index]}.`;document.querySelectorAll('[data-layer]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));}));select('dictate');
 </script>
 </html>

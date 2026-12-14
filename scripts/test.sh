@@ -18,18 +18,18 @@ if [[ "$(/usr/bin/uname -s)" == Darwin ]]; then
   /bin/mkdir -p build/tests build/module-cache
   compiler=$(/usr/bin/xcrun --find swiftc)
   sdk=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
-  "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/HelperHealth.swift tests/helper-health.swift \
+  "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/LayerSelection.swift helper/Sources/HelperHealth.swift tests/helper-health.swift \
     -module-cache-path build/module-cache -o build/tests/helper-health
   build/tests/helper-health
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/BridgePipe.swift tests/bridge-pipe.swift \
     -module-cache-path build/module-cache -o build/tests/bridge-pipe
   build/tests/bridge-pipe
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/DeviceBridge.swift \
-    helper/Sources/BridgePipe.swift helper/Sources/HelperHealth.swift helper/Sources/SetupWindow.swift \
+    helper/Sources/BridgePipe.swift helper/Sources/LayerSelection.swift helper/Sources/HelperHealth.swift helper/Sources/SetupWindow.swift \
     helper/Sources/SetupState.swift helper/Sources/SetupDeviceOperation.swift helper/Sources/VendorChild.swift tests/device-bridge.swift \
     -module-cache-path build/module-cache -framework AppKit -o build/tests/device-bridge
   build/tests/device-bridge
-  "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/ControllerActions.swift helper/Sources/HelperHealth.swift tests/controller-targets.swift \
+  "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/ControllerActions.swift helper/Sources/LayerSelection.swift helper/Sources/HelperHealth.swift tests/controller-targets.swift \
     -module-cache-path build/module-cache -framework Carbon -framework AppKit -o build/tests/controller-targets
   build/tests/controller-targets
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/WorkspaceShortcut.swift tests/shortcut-events.swift \
@@ -46,7 +46,7 @@ if [[ "$(/usr/bin/uname -s)" == Darwin ]]; then
     -module-cache-path build/module-cache -framework AppKit -o build/tests/setup-state
   build/tests/setup-state
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/SetupWindow.swift helper/Sources/SetupState.swift \
-    helper/Sources/SetupDeviceOperation.swift helper/Sources/VendorChild.swift helper/Sources/HelperHealth.swift tests/setup-window.swift \
+    helper/Sources/SetupDeviceOperation.swift helper/Sources/VendorChild.swift helper/Sources/LayerSelection.swift helper/Sources/HelperHealth.swift tests/setup-window.swift \
     -module-cache-path build/module-cache -framework AppKit -o build/tests/setup-window
   build/tests/setup-window --render
   build/tests/setup-window --lifecycle

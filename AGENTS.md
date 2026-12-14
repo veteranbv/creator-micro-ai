@@ -4,7 +4,7 @@ This is a fan-made configuration kit for Work Louder's Creator Micro 2, built on
 
 - This repository is the canonical development source. Publish only current product behavior and the instructions needed to use or maintain it. Every shipped macro must be assigned to a control.
 - Read README, PRIVACY and docs/gotchas before changing behavior. Inspect actual code and current docs before proposing a fix.
-- Preserve foreground-app action routing, all four layer mappings, the one-switch dictation bar and balanced dictation timing.
+- Preserve foreground-app action routing, all five layer mappings, the one-switch dictation bar and balanced dictation timing.
 - No key recorders, clipboard reads, raw accessibility dumps, runtime action logs or network listeners. Tests use synthetic fixtures, never real conversations.
 - Missing, ambiguous or truncated approval controls must do nothing. Y means Allow once, never Always allow. Never fall back to Return or typed y/n in a draft.
 - Do not run hardware tests, change Accessibility settings or install a new live helper without explicit user authorization. Build and fixture tests do not need device access.

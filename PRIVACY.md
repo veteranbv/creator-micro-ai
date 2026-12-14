@@ -3,7 +3,7 @@
 ## What the helper uses
 
 - The selected device layer, checked roughly every 750 ms through Work Louder's installed device kit.
-- The foreground app's process identity. Only the two supported desktop apps are action targets.
+- The foreground app's process identity. Only the three supported desktop apps (ChatGPT, Claude and Antigravity) are action targets.
 - Accessibility roles, control labels, selected radio state, parent/child relationships and specific structural classes. Labels may contain message excerpts. This access is transient, in memory, and used to find the requested control.
 - Five reserved Control+Option+Command+F13 through F17 hotkeys. This is shortcut registration, not a listener for general typing.
 
@@ -31,7 +31,7 @@ Setup saves its current step and your explicit test confirmations in this app's 
 
 Explicit device configuration writes a recovery copy under your user Library's `Application Support/Creator Micro AI/backups`, in a private directory. A backup may contain your prior custom macros or paths. Never commit or upload it. It is retained until you deliberately remove it. The setup window holds the latest recovery location in memory and can reveal it in Finder. Neither setup nor the normal helper runtime creates an action log.
 
-The helper loads Work Louder's device kit from your Input installation. We do not redistribute or claim to audit the entire vendor app. macOS itself may retain crash and security diagnostics. Your chosen dictation tool, Input, ChatGPT and Claude have separate data handling and network behavior. Choosing a different dictation tool does not change what this helper collects, but can change where your audio and transcript are processed.
+The helper loads Work Louder's device kit from your Input installation. We do not redistribute or claim to audit the entire vendor app. macOS itself may retain crash and security diagnostics. Your chosen dictation tool, Input, ChatGPT, Claude and Antigravity have separate data handling and network behavior. Choosing a different dictation tool does not change what this helper collects, but can change where your audio and transcript are processed.
 
 ## Reporting a bug
 
