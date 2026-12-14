@@ -46,21 +46,21 @@ def run(label, *command, cwd=ROOT, timeout=1200, input=None):
 
 
 @contextlib.contextmanager
-def unlocked_keychain(config, password):
+def unlocked_keychain(config, password, *, field="keychain", label="dedicated signing keychain"):
     """An optional secret-manager password is sent only to security's stdin."""
     if password is None:
         yield
         return
     # Apple's getpass buffer is limited by _PASSWORD_LEN in pwd.h.
     if not password or any(character in password for character in "\r\n\0") or len(password.encode()) > 128:
-        raise RuntimeError("Signing password must be nonempty, single-line and at most 128 UTF-8 bytes.")
+        raise RuntimeError("Keychain password must be nonempty, single-line and at most 128 UTF-8 bytes.")
     # A detached session makes Apple's getpass read the pipe, never the user's tty.
     try:
-        run("Unlock dedicated signing keychain", "/usr/bin/security", "unlock-keychain",
-            config["keychain"], input=password + "\n", timeout=30)
+        run(f"Unlock {label}", "/usr/bin/security", "unlock-keychain",
+            config[field], input=password + "\n", timeout=30)
         yield
     finally:
-        run("Lock dedicated signing keychain", "/usr/bin/security", "lock-keychain", config["keychain"], timeout=30)
+        run(f"Lock {label}", "/usr/bin/security", "lock-keychain", config[field], timeout=30)
 
 
 def settings(path):
@@ -205,7 +205,12 @@ def sign(app, config):
             run("Restore keychain search list", "/usr/bin/security", "list-keychains", "-d", "user", "-s", *original)
 
 
-def release(config, revision, password=None):
+def release(config, revision, password=None, notary_password=None):
+    if notary_password is not None:
+        if "notary_keychain" not in config:
+            raise RuntimeError("Configure notary_keychain in release settings before supplying CREATOR_NOTARY_PASSWORD.")
+        if config["notary_keychain"] == config["keychain"]:
+            raise RuntimeError("Use a separate notary_keychain so the signing private key stays locked during notarization.")
     clean_revision(revision)
     node_version = run("Check configured Node version", config["node"], "--version").strip()
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", node_version) or int(node_version[1:].split(".")[0]) < 22:
@@ -220,8 +225,9 @@ def release(config, revision, password=None):
     auth = ["--keychain-profile", config["notary_profile"]]
     if "notary_keychain" in config:
         auth += ["--keychain", config["notary_keychain"]]
-    run("Check saved notarization credentials", "/usr/bin/xcrun", "notarytool", "history", *auth,
-        "--output-format", "json", timeout=120)
+    with unlocked_keychain(config, notary_password, field="notary_keychain", label="dedicated notary keychain"):
+        run("Check saved notarization credentials", "/usr/bin/xcrun", "notarytool", "history", *auth,
+            "--output-format", "json", timeout=120)
     test_reviewed_source(config, revision)
     clean_revision(revision)
     output = ROOT / "build/releases"
@@ -250,8 +256,9 @@ def release(config, revision, password=None):
         submission = stage / "submission.zip"
         run("Package notarization submission", "/usr/bin/ditto", "-c", "-k", "--norsrc", "--noextattr", "--noacl", "--keepParent",
             str(app), str(submission))
-        response = run("Submit to Apple notarization", "/usr/bin/xcrun", "notarytool", "submit", str(submission),
-                       *auth, "--wait", "--timeout", "15m", "--output-format", "json")
+        with unlocked_keychain(config, notary_password, field="notary_keychain", label="dedicated notary keychain"):
+            response = run("Submit to Apple notarization", "/usr/bin/xcrun", "notarytool", "submit", str(submission),
+                           *auth, "--wait", "--timeout", "15m", "--output-format", "json")
         try:
             accepted = json.loads(response).get("status") == "Accepted"
         except (ValueError, AttributeError):
@@ -291,8 +298,9 @@ def main():
         if sys.platform != "darwin" or os.environ.get("GITHUB_ACTIONS") == "true":
             raise RuntimeError("Signing runs locally on macOS, not in GitHub Actions.")
         password = os.environ.pop("CREATOR_SIGNING_PASSWORD", None)
+        notary_password = os.environ.pop("CREATOR_NOTARY_PASSWORD", None)
         config = settings(args.config)
-        release(config, args.revision, password)
+        release(config, args.revision, password, notary_password)
     except KeyboardInterrupt:
         print("Release interrupted; no new release was published.", file=sys.stderr)
         return 1
