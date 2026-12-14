@@ -4,8 +4,13 @@ const modes = Object.freeze({
   'cc.worklouder.ai.codex': { name: 'Codex workspace', layer: 1 },
   'cc.worklouder.ai.chatgpt': { name: 'ChatGPT workspace', layer: 2 },
   'cc.worklouder.ai.claude-code': { name: 'Claude Code workspace', layer: 3 },
-  'cc.worklouder.ai.claude': { name: 'Claude workspace', layer: 4 }
+  'cc.worklouder.ai.claude': { name: 'Claude workspace', layer: 4 },
+  'cc.worklouder.ai.antigravity': { name: 'Antigravity workspace', layer: 5 }
 });
+const layerNumbers = Object.values(modes).map(mode => mode.layer);
+const minLayer = Math.min(...layerNumbers);
+const maxLayer = Math.max(...layerNumbers);
+const KIT_UNAVAILABLE_EXIT_CODE = 2;
 
 function unwrap(result) {
   if (result && typeof result.ok === 'boolean') {
@@ -26,24 +31,38 @@ function commandFrom(line) {
 }
 
 function frameInput(stream, accept, invalid) {
-  let buffer = Buffer.alloc(0), dropping = false;
-  stream.on('data', chunk => {
-    for (const byte of chunk) {
-      if (byte === 10) {
-        if (!dropping) accept(buffer.toString('utf8'));
-        buffer = Buffer.alloc(0); dropping = false;
-      } else if (!dropping) {
-        if (buffer.length >= 4096) { buffer = Buffer.alloc(0); dropping = true; invalid(); }
-        else buffer = Buffer.concat([buffer, Buffer.from([byte])]);
+  let chunks = [], length = 0, dropping = false;
+  stream.on('data', raw => {
+    const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+    let offset = 0;
+    while (offset < chunk.length) {
+      const newline = chunk.indexOf(10, offset);
+      const end = newline === -1 ? chunk.length : newline;
+      const slice = chunk.subarray(offset, end);
+      if (!dropping) {
+        if (length + slice.length > 4096) {
+          chunks = []; length = 0; dropping = true; invalid();
+        } else if (slice.length > 0) {
+          chunks.push(slice); length += slice.length;
+        }
+      }
+      if (newline !== -1) {
+        if (!dropping) accept(Buffer.concat(chunks, length).toString('utf8'));
+        chunks = []; length = 0; dropping = false;
+        offset = newline + 1;
+      } else {
+        offset = chunk.length;
       }
     }
   });
 }
 
 async function run(kit, io = process, { operationTimeoutMs = 5000 } = {}) {
-  let communication, api, lastLayer, stopped = false, reconnectAfter = 0;
+  let communication, api, lastLayer, stopped = false, exited = false, reconnectAfter = 0;
+  let connected = false, recovering = false, connectionUnsubscribe;
   let nativeConnectionAttempted = false;
   let work = Promise.resolve(), pending = 0, pollPending = false;
+  const exitOnce = code => { if (!exited) { exited = true; io.exit(code); } };
   const emit = message => { if (!stopped) io.stdout.write(`${JSON.stringify(message)}\n`); };
   const fail = requestId => emit({ type: 'error', ...(requestId ? { requestId } : {}) });
   const queue = task => {
@@ -56,20 +75,24 @@ async function run(kit, io = process, { operationTimeoutMs = 5000 } = {}) {
       const deadline = setTimeout(() => {
         stopped = true;
         clearInterval(interval);
-        io.exit(1);
+        exitOnce(1);
       }, operationTimeoutMs);
       try { await task(); }
       finally { clearTimeout(deadline); }
     }).catch(() => fail()).finally(() => { pending--; });
   };
   const disconnect = async () => {
+    connected = false;
+    const unsubscribe = connectionUnsubscribe;
+    connectionUnsubscribe = undefined;
+    if (typeof unsubscribe === 'function') { try { unsubscribe(); } catch {} }
     const current = communication;
     communication = api = lastLayer = undefined;
     if (current) { try { await current.disconnect(); } catch {} }
   };
   const status = async () => {
     const value = unwrap(await api.getDeviceStatus());
-    if (!Number.isInteger(value?.selectedLayerIndex) || value.selectedLayerIndex < 1 || value.selectedLayerIndex > 4)
+    if (!Number.isInteger(value?.selectedLayerIndex) || value.selectedLayerIndex < minLayer || value.selectedLayerIndex > maxLayer)
       throw new Error('INVALID_LAYER');
     return value.selectedLayerIndex;
   };
@@ -80,20 +103,33 @@ async function run(kit, io = process, { operationTimeoutMs = 5000 } = {}) {
     if (devices.length !== 1) throw new Error('DEVICE_COUNT');
     nativeConnectionAttempted = true;
     communication = new kit.WLDeviceCommImpl();
+    if (typeof communication.onConnectionEvent === 'function') {
+      connectionUnsubscribe = communication.onConnectionEvent(event => {
+        if (stopped || !connected) return;
+        if (event && event.type !== 0 && event.type !== 'connected') {
+          void recover();
+        }
+      });
+    }
     if (await communication.connect(devices[0]) === false) throw new Error('CONNECT_FAILED');
+    connected = true;
     api = new kit.WLRPCApi(communication);
     lastLayer = await status();
     emit({ type: 'ready', layer: lastLayer });
   };
   const recover = async requestId => {
+    if (stopped || recovering) return;
     fail(requestId);
     // A failed native connection can retain resources even after vendor cleanup.
     // Never open a second handle in that process. The parent owns restart timing.
     if (nativeConnectionAttempted) {
+      recovering = true;
       stopped = true;
       clearInterval(interval);
+      // Bound native disconnect cleanup even when triggered asynchronously.
+      const deadline = setTimeout(() => exitOnce(1), operationTimeoutMs);
       try { await disconnect(); }
-      finally { io.exit(1); }
+      finally { clearTimeout(deadline); exitOnce(1); }
       return;
     }
     await disconnect();
@@ -131,11 +167,11 @@ async function run(kit, io = process, { operationTimeoutMs = 5000 } = {}) {
     stopped = true;
     clearInterval(interval);
     // A stuck USB RPC must not leave an orphan after the parent exits.
-    const deadline = setTimeout(() => io.exit(0), 2000);
+    const deadline = setTimeout(() => exitOnce(0), 2000);
     await work;
     await disconnect();
     clearTimeout(deadline);
-    io.exit(0);
+    exitOnce(0);
   };
   io.stdin.once('end', stop);
   io.once('SIGTERM', stop);
@@ -145,9 +181,10 @@ async function run(kit, io = process, { operationTimeoutMs = 5000 } = {}) {
 
 if (require.main === module) {
   // Vendor code is loaded from the user's Input installation, never redistributed.
+  let kit;
   try {
-    const kit = require('/Applications/input.app/Contents/Resources/app.asar/node_modules/@worklouder/wl-device-kit');
-    run(kit).catch(() => process.exit(1));
-  } catch { process.exit(1); }
+    kit = require('/Applications/input.app/Contents/Resources/app.asar/node_modules/@worklouder/wl-device-kit');
+  } catch { process.exit(KIT_UNAVAILABLE_EXIT_CODE); }
+  run(kit).catch(() => process.exit(1));
 }
-module.exports = { modes, unwrap, commandFrom, frameInput, run };
+module.exports = { modes, minLayer, maxLayer, KIT_UNAVAILABLE_EXIT_CODE, unwrap, commandFrom, frameInput, run };

@@ -1,3 +1,8 @@
+// Single source of truth for supported profile layers.
+enum WorkspaceLayers {
+    static let validRange = 1...5
+}
+
 // Track device state without activating a workspace on the first connection.
 struct LayerSelection {
     private var lastLayer: Int?
@@ -8,7 +13,7 @@ struct LayerSelection {
     }
 
     mutating func ready(_ layer: Int?) -> Int? {
-        guard let layer, (1...4).contains(layer) else { return nil }
+        guard let layer, WorkspaceLayers.validRange.contains(layer) else { return nil }
         let changed = lastLayer != nil && (lastLayer != layer || interrupted)
         lastLayer = layer
         interrupted = false
@@ -16,7 +21,7 @@ struct LayerSelection {
     }
 
     mutating func observe(_ layer: Int?) {
-        guard let layer, (1...4).contains(layer) else { return }
+        guard let layer, WorkspaceLayers.validRange.contains(layer) else { return }
         lastLayer = layer
     }
 }

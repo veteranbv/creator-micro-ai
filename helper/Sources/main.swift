@@ -22,6 +22,8 @@ private func workspaceControls(in app: NSRunningApplication) -> (chat: AXUIEleme
     guard let raw = attribute(root, kAXFocusedWindowAttribute),
           CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
     let window = unsafeBitCast(raw, to: AXUIElement.self)
+    guard ControllerTargetPolicy.isValidWindow(window, root: root, role: stringAttribute(window, kAXRoleAttribute),
+                                               equal: { CFEqual($0, $1) }) else { return nil }
     return WorkspaceSelection.controls(root: window, labels: comparableLabels,
         children: {
             var raw: CFTypeRef?
@@ -50,6 +52,9 @@ private func detectMode() -> WorkspaceMode? {
               let code = attribute(controls.code, kAXValueAttribute) as? NSNumber,
               chat.boolValue != code.boolValue else { return nil }
         return code.boolValue ? .claudeCode : .claude
+
+    case "com.google.antigravity":
+        return .antigravity
 
     default:
         return nil
@@ -105,6 +110,26 @@ private func activate(_ mode: WorkspaceMode, completion: @escaping (Bool) -> Voi
                 finish(false)
                 return
             }
+            if mode == .antigravity {
+                func confirmFrontmost(_ attempt: Int) {
+                    guard generation == activationGeneration else { return }
+                    guard !app.isTerminated, app.bundleIdentifier == mode.bundleIdentifier else {
+                        finish(false)
+                        return
+                    }
+                    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+                        guard attempt < 20 else {
+                            finish(false)
+                            return
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { confirmFrontmost(attempt + 1) }
+                        return
+                    }
+                    finish(true)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { confirmFrontmost(0) }
+                return
+            }
             if let shortcut = WorkspaceShortcut(rawValue: mode.rawValue) {
                 func sendWhenReady(_ attempt: Int) {
                     guard generation == activationGeneration else { return }
@@ -156,6 +181,19 @@ private func activate(_ mode: WorkspaceMode, completion: @escaping (Bool) -> Voi
     }
 }
 
+private func exitIfAlreadyRunning() {
+    guard let bundleID = Bundle.main.bundleIdentifier else { return }
+    let currentPID = ProcessInfo.processInfo.processIdentifier
+    let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        .filter { $0.processIdentifier != currentPID && !$0.isTerminated }
+    if let existing = running.first {
+        existing.activate(options: [.activateAllWindows])
+        exit(0)
+    }
+}
+
+exitIfAlreadyRunning()
+
 // Setup explains each permission before requesting it.
 let trusted = AXIsProcessTrusted()
 health.accessibilityTrusted = trusted
@@ -168,16 +206,38 @@ private var pendingLayer: Int?
 private var pendingRequest: Int?
 private var pendingSince = Date.distantPast
 private var baselineReceived = false
+private var screenLocked = false
 private var layerSelection = LayerSelection()
 private var focusRetryAfter = Date.distantPast
 private var lastPermissionState = trusted
+
+private func syncForeground() {
+    guard !screenLocked, health.accessibilityTrusted, baselineReceived, !activationInProgress else { return }
+    if pendingLayer != nil, Date().timeIntervalSince(pendingSince) > 12 {
+        pendingLayer = nil
+        pendingRequest = nil
+        lastApplied = nil
+    }
+    guard let mode = detectMode() else { return }
+    if mode != lastObserved {
+        lastObserved = mode
+    }
+    guard mode != lastApplied, pendingLayer == nil, Date() >= focusRetryAfter else { return }
+    pendingLayer = mode.layer
+    if let request = bridge.focus(mode) {
+        pendingRequest = request
+        pendingSince = Date()
+    } else {
+        pendingLayer = nil
+    }
+}
 
 bridge.onFailure = { health.bridgeFailed($0) }
 bridge.onMessage = { message in
     health.receive(type: message.type, layer: message.layer)
     switch message.type {
     case "ready":
-        guard let readyLayer = message.layer, (1...4).contains(readyLayer) else { return }
+        guard let readyLayer = message.layer, WorkspaceLayers.validRange.contains(readyLayer) else { return }
         let changedLayer = layerSelection.ready(message.layer)
         baselineReceived = true
         pendingLayer = nil
@@ -238,6 +298,20 @@ bridge.onMessage = { message in
 }
 if health.accessibilityTrusted && health.inputMonitoringTrusted { bridge.start() }
 
+private let activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+    forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+) { _ in syncForeground() }
+private let screenLockObserver = DistributedNotificationCenter.default().addObserver(
+    forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main
+) { _ in screenLocked = true }
+private let screenUnlockObserver = DistributedNotificationCenter.default().addObserver(
+    forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main
+) { _ in
+    screenLocked = false
+    syncForeground()
+}
+_ = (activationObserver, screenLockObserver, screenUnlockObserver)
+
 Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { _ in
     let permission = AXIsProcessTrusted()
     health.accessibilityTrusted = permission
@@ -250,24 +324,7 @@ Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { _ in
         lastObserved = nil
         lastApplied = nil
     }
-    guard permission, baselineReceived, !activationInProgress else { return }
-    if pendingLayer != nil, Date().timeIntervalSince(pendingSince) > 12 {
-        pendingLayer = nil
-        pendingRequest = nil
-        lastApplied = nil
-    }
-    guard let mode = detectMode() else { return }
-    if mode != lastObserved {
-        lastObserved = mode
-    }
-    guard mode != lastApplied, pendingLayer == nil, Date() >= focusRetryAfter else { return }
-    pendingLayer = mode.layer
-    if let request = bridge.focus(mode) {
-        pendingRequest = request
-        pendingSince = Date()
-    } else {
-        pendingLayer = nil
-    }
+    syncForeground()
 }
 
 // AppKit must dispatch registered Carbon hotkeys; a Foundation timer loop does not.

@@ -21,7 +21,10 @@ enum LayerSelectionTests {
         precondition(selection.ready(2) == nil) // Recovery retries only once.
         selection.observe(3)
         selection.interruptActivation()
-        precondition(selection.ready(4) == 4) // The device's newer layer supersedes the interrupted one.
+        precondition(selection.ready(5) == 5) // Layer 5 Antigravity supersedes the interrupted layer.
+        precondition(selection.ready(5) == nil)
+        precondition(selection.ready(6) == nil) // Layer 6 is outside the five-layer profile.
+        selection.observe(4)
         precondition(selection.ready(4) == nil)
         print("PASS: cold start, reconnect, live layer updates and invalid layers. No events were posted.")
     }

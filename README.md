@@ -10,7 +10,7 @@ Start with the [Creator Micro 2 from Work Louder](https://worklouder.cc/creator-
 
 [Watch the 99-second controller demo](https://veteranbv.github.io/creator-micro-ai/demo.html), with captions and a downloadable video.
 
-## Four layers, one muscle memory
+## Five layers, one muscle memory
 
 | Layer | Workspace brought forward |
 | --- | --- |
@@ -18,8 +18,9 @@ Start with the [Creator Micro 2 from Work Louder](https://worklouder.cc/creator-
 | 2 | Chat inside ChatGPT desktop |
 | 3 | Code inside Claude desktop |
 | 4 | Chat inside Claude desktop |
+| 5 | Antigravity desktop |
 
-These are desktop views, not the Codex CLI or Claude Code CLI. A standalone Codex app is not a tested target. Desktop updates can change the shortcuts and accessibility labels this helper relies on.
+These are desktop views, not the Codex CLI or Claude Code CLI. A standalone Codex app is not a tested target. Desktop updates can change the shortcuts and accessibility labels this helper relies on. In Antigravity, model selection uses `Command+/` and search uses `Command+K`; Copy response and Y/X approvals fail closed with a beep until their desktop controls are verified live.
 
 The wide key sends Control+Shift+D to your configured dictation tool. The key beside it submits. Other keys keep the same jobs on every layer: context `@`, Backspace, Undo, model picker, Copy response, Allow once, Deny and Shift+Return (⇧ ↵). Turn the dial for arrow navigation; press it for search.
 
@@ -49,11 +50,11 @@ USB cable at the top. The interactive reference pairs these exact key positions 
 
 Configure your preferred dictation tool to use Control+Shift+D as its global start/stop shortcut. This is the kit's recommended convention, not a universal standard. The tool needs to start recording on one tap, stop on another, and insert the result into the focused app.
 
-Superwhisper is my choice for this setup and the tool used in dictation testing. The kit does not call Superwhisper directly or require it to be installed. Other tools need their own verification across the four workspaces. A hold-to-talk-only tool is not a direct match for this tap-to-toggle profile.
+Superwhisper is my choice for this setup and the tool used in dictation testing. The kit does not call Superwhisper directly or require it to be installed. Other tools need their own verification across the five workspaces. A hold-to-talk-only tool is not a direct match for this tap-to-toggle profile.
 
 ## Status
 
-This is a pre-release kit. Version 0.2.3 build 8 is Developer ID-signed and notarized, with user-reported Copy-response passes in all four layers over USB and Bluetooth. Its controlled update retained both permissions. Earlier builds have separate switching and all-control results; they are not a complete retest of every control on build 8. Automated tests cover the profile, action-selection rules, shortcut construction and privacy checks. See the [verification checklist](docs/verification.md) for exact builds, evidence and remaining checks.
+This is a pre-release kit. Version 0.3.0 build 9 adds Layer 5 (Antigravity), Input 0.18.4+ compatibility checks, single-instance protection, sleep/wake bridge recovery, lock-screen accessibility guards and kit-load diagnostics. Physical hardware verification for 0.3.0 build 9 is pending. The latest physically tested release is version 0.2.3 build 8 (Developer ID-signed and notarized), with user-reported Copy-response passes in layers 1 through 4 over USB and Bluetooth and permission retention across its controlled update. Earlier builds have separate switching and all-control results. Automated tests cover the five-layer profile, action-selection rules, shortcut construction, bridge recovery and privacy checks. See the [verification checklist](docs/verification.md) for exact builds, evidence and remaining checks.
 
 A native device-bridge crash during extended use remains under investigation. The current helper includes process-isolated reconnection and bounded restart delays, with automated failure-path coverage. Recovery after manually choosing Reopen is not an automatic-recovery pass. Hardware recovery, sustained-use acceptance and second-Mac compatibility remain unverified.
 

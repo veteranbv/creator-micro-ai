@@ -32,6 +32,23 @@ enum ControllerTargetPolicy {
         return result
     }
 
+    static func isValidWindow<Node>(_ window: Node, root: Node, role: String?, equal: (Node, Node) -> Bool) -> Bool {
+        role == kAXWindowRole && !equal(window, root)
+    }
+
+    static func fixedShortcut(actionID: UInt32, bundleID: String) -> (key: Int, flags: CGEventFlags)? {
+        switch (bundleID, actionID) {
+        case ("com.openai.codex", 1):
+            return (kVK_ANSI_M, [.maskControl, .maskShift])
+        case ("com.google.antigravity", 1):
+            return (kVK_ANSI_Slash, [.maskCommand])
+        case ("com.google.antigravity", 5):
+            return (kVK_ANSI_K, [.maskCommand])
+        default:
+            return nil
+        }
+    }
+
     static func isOpenAIResponseGroup(_ classes: [String]) -> Bool {
         Set(["relative", "shrink-0"]).isSubset(of: Set(classes))
     }
@@ -218,10 +235,11 @@ final class ControllerActions {
 
     private func receive(_ id: UInt32) {
         guard let app = NSWorkspace.shared.frontmostApplication,
-              ["com.openai.codex", "com.anthropic.claudefordesktop"].contains(app.bundleIdentifier ?? "") else { return }
+              let bundleID = app.bundleIdentifier,
+              ["com.openai.codex", "com.anthropic.claudefordesktop", "com.google.antigravity"].contains(bundleID) else { return }
         guard AXIsProcessTrusted(), let window = focusedWindow(app) else { return }
         let approval = id == 3 || id == 4
-        let originalTarget = approval ? approvalTarget(id, window: window, claude: app.bundleIdentifier == "com.anthropic.claudefordesktop") : nil
+        let originalTarget = approval ? approvalTarget(id, window: window, bundleID: bundleID) : nil
         if approval && originalTarget == nil { NSSound.beep(); return }
         // Firmware releases the remaining modifiers after the function key.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
@@ -230,7 +248,7 @@ final class ControllerActions {
             guard let currentWindow = self.focusedWindow(app), CFEqual(currentWindow, window) else { return }
             if approval {
                 guard let originalTarget,
-                      let currentTarget = self.approvalTarget(id, window: window, claude: app.bundleIdentifier == "com.anthropic.claudefordesktop"),
+                      let currentTarget = self.approvalTarget(id, window: window, bundleID: bundleID),
                       CFEqual(originalTarget, currentTarget) else { NSSound.beep(); return }
                 if !self.press(currentTarget, app: app, window: window) { NSSound.beep() }
             } else {
@@ -256,7 +274,10 @@ final class ControllerActions {
     private func focusedWindow(_ app: NSRunningApplication) -> AXUIElement? {
         let root = AXUIElementCreateApplication(app.processIdentifier)
         guard let raw = value(root, kAXFocusedWindowAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
-        return unsafeBitCast(raw, to: AXUIElement.self)
+        let window = unsafeBitCast(raw, to: AXUIElement.self)
+        let role = value(window, kAXRoleAttribute) as? String
+        guard ControllerTargetPolicy.isValidWindow(window, root: root, role: role, equal: { CFEqual($0, $1) }) else { return nil }
+        return window
     }
     func latestClaudeMessage(_ window: AXUIElement, using reads: ControllerAccessibility) -> AXUIElement? {
         claudeSelectionFailure = .message
@@ -411,21 +432,33 @@ final class ControllerActions {
         }
     }
     private func perform(_ id: UInt32, app: NSRunningApplication, window: AXUIElement) {
-        let claude = app.bundleIdentifier == "com.anthropic.claudefordesktop"
+        let bundleID = app.bundleIdentifier ?? ""
+        let claude = bundleID == "com.anthropic.claudefordesktop"
+        let antigravity = bundleID == "com.google.antigravity"
         if id == 2 && claude {
             guard !copyPending else { return }
             finishClaudeCopy(nil)
         }
-        if id == 1 && !claude {
-            // This app-scoped shortcut does not depend on conversation contents.
+        if let shortcut = ControllerTargetPolicy.fixedShortcut(actionID: id, bundleID: bundleID) {
+            // App-scoped shortcuts do not depend on conversation contents.
             guard let currentWindow = focusedWindow(app), CFEqual(currentWindow, window),
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else { return }
-            let source = CGEventSource(stateID: .privateState)
-            for down in [true, false] {
-                let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_M), keyDown: down)
-                event?.flags = [.maskControl, .maskShift]
-                event?.postToPid(app.processIdentifier)
+            guard let source = CGEventSource(stateID: .privateState),
+                  let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(shortcut.key), keyDown: true),
+                  let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(shortcut.key), keyDown: false) else {
+                NSSound.beep()
+                return
             }
+            for event in [down, up] {
+                event.flags = shortcut.flags
+                event.setIntegerValueField(.keyboardEventAutorepeat, value: 0)
+                event.postToPid(app.processIdentifier)
+            }
+            return
+        }
+        if antigravity {
+            // Antigravity Copy response and approvals fail closed until live controls are verified.
+            NSSound.beep()
             return
         }
         let reads = ControllerAccessibility()
@@ -479,7 +512,9 @@ final class ControllerActions {
         NSSound.beep()
     }
 
-    private func approvalTarget(_ id: UInt32, window: AXUIElement, claude: Bool) -> AXUIElement? {
+    private func approvalTarget(_ id: UInt32, window: AXUIElement, bundleID: String) -> AXUIElement? {
+        guard bundleID == "com.anthropic.claudefordesktop" || bundleID == "com.openai.codex" else { return nil }
+        let claude = bundleID == "com.anthropic.claudefordesktop"
         let reads = ControllerAccessibility()
         guard let all = reads.descendants(window) else { return nil }
         let requestControls: [AXUIElement]

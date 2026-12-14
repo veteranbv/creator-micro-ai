@@ -401,6 +401,105 @@
             }
           },
           "linkedAppId": 3
+        },
+        {
+          "id": 4,
+          "name": "Antigravity",
+          "color": 8150271,
+          "layout": {
+            "keymap": [
+              [
+                "KA_A0",
+                "KC_ESC"
+              ],
+              [
+                "KA_A1",
+                "KC_BSPC",
+                "KA_A4",
+                "KA_A3"
+              ],
+              [
+                "KA_A6",
+                "KA_A7",
+                "KA_A9",
+                "KA_A5"
+              ],
+              [
+                "KA_A8",
+                "KC_NONE",
+                "KC_ENT"
+              ]
+            ],
+            "encoders": [
+              [
+                "KC_UP",
+                "KC_DOWN",
+                "KA_A2"
+              ]
+            ],
+            "joystick": {
+              "type": "RADIAL",
+              "sectors": [
+                {
+                  "k": "KC_DOWN",
+                  "a1": 0.1875,
+                  "a2": 0.3125
+                },
+                {
+                  "k": "KA_A11",
+                  "a1": 0.3125,
+                  "a2": 0.4375
+                },
+                {
+                  "k": "KC_LEFT",
+                  "a1": 0.4375,
+                  "a2": 0.5625
+                },
+                {
+                  "k": "KA_A13",
+                  "a1": 0.5625,
+                  "a2": 0.6875
+                },
+                {
+                  "k": "KC_UP",
+                  "a1": 0.6875,
+                  "a2": 0.8125
+                },
+                {
+                  "k": "KC_TAB",
+                  "a1": 0.8125,
+                  "a2": 0.9375
+                },
+                {
+                  "k": "KC_RGHT",
+                  "a1": 0.9375,
+                  "a2": 0.0625
+                },
+                {
+                  "k": "KA_A12",
+                  "a1": 0.0625,
+                  "a2": 0.1875
+                }
+              ]
+            }
+          },
+          "lights": {
+            "backlight": {
+              "effect": "solid",
+              "brightness": 1,
+              "speed": 0.5,
+              "magic": 1,
+              "color": 8150271
+            },
+            "underglow": {
+              "effect": "solid",
+              "brightness": 1,
+              "speed": 0.55,
+              "magic": 1,
+              "color": 8150271
+            }
+          },
+          "linkedAppId": 5
         }
       ],
       "macrosUsed": [
@@ -925,6 +1024,12 @@
       "id": 4,
       "name": "ChatGPT workspace",
       "process": "cc.worklouder.ai.chatgpt",
+      "path": ""
+    },
+    {
+      "id": 5,
+      "name": "Antigravity workspace",
+      "process": "cc.worklouder.ai.antigravity",
       "path": ""
     }
   ]

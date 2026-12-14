@@ -5,7 +5,7 @@
 Use the signed candidate identified by the maintainer, not an older installed build. Keep the device profile and both permission grants unchanged for the update test. Use synthetic text and harmless read-only approval requests. Stop and report any unexpected submission, Always allow selection, duplicate dictation or crash.
 
 1. **Update and status.** Open Creator Micro AI from Applications. In Setup & Status, check that Accessibility and Input Monitoring are trusted and the device bridge is connected. Record any permission prompt before changing settings.
-2. **USB controls.** With setup open, cycle 1 → 2 → 3 → 4 → 1 twice. Confirm the foreground app and view, not only the device color. In each layer, test dictation three times, Copy response, search/model controls, editing keys, all eight joystick directions and the dial. Each dictation attempt must insert exactly once. Copy response must select the assistant response, not your message or a code-block-only copy.
+2. **USB controls.** With setup open, cycle 1 → 2 → 3 → 4 → 5 → 1 twice. Confirm the foreground app and view, not only the device color. In each layer, test dictation three times, Copy response, search/model controls, editing keys, all eight joystick directions and the dial. Each dictation attempt must insert exactly once. Copy response must select the assistant response in ChatGPT and Claude, not your message or a code-block-only copy; in Antigravity, Copy response must beep without modifying drafts.
 3. **Approval safety.** In each layer, enter `KEEP THIS DRAFT`, then press Y and X with no approval visible. The draft must remain unchanged and unsent. Use two harmless permission requests to test Y allows once and X denies. Test both available approval layouts. Switch to another window before pressing an approval key; it must not approve a request in the old window. If a case cannot be arranged, report it as not tested.
 4. **Bluetooth controls.** Disconnect USB, connect Bluetooth, and repeat steps 2 and 3. Do not rewrite the profile over Bluetooth.
 5. **Reconnect and sleep.** On each connection type, disconnect or power off the device, reconnect, wait up to 40 seconds, and try the layer cycle. Repeat three times. Sleep and wake the Mac, then try again. If a crash dialog appears, do not click Reopen before checking recovery.
@@ -20,9 +20,9 @@ Only one Mac is available for this acceptance run. Second-machine testing is una
 
 A native HID device-open crash was reported during extended use with Input 0.18.4. Switching worked after the user clicked Reopen; this does not demonstrate automatic recovery. The exact cause of that crash remains unconfirmed.
 
-The candidate isolates failed native connections by exiting the bridge child instead of reopening another handle in that process. Parent restart delays cannot be bypassed by status refreshes. Repeated failures back off to 30 seconds and reset only after a ready connection lasts 30 seconds. Current status distinguishes signal termination, connection restart and launch failure without recording raw errors or action history.
+The candidate isolates failed native connections by exiting the bridge child instead of reopening another handle in that process, subscribes to vendor disconnect notifications when available, and distinguishes kit-load failures (exit code 2) from USB/RPC exits (exit code 1). Parent restart delays use a single cancellable timer and cannot be bypassed by status refreshes; macOS sleep pauses the bridge cleanly and wake resets backoff. Repeated failures back off to 30 seconds and reset only after a ready connection lasts 30 seconds. Current status distinguishes signal termination, kit unavailability, connection restart and launch failure without recording raw errors or action history.
 
-Automated coverage includes JavaScript failure paths and real synthetic subprocesses for signal termination, automatic restart, ready messages, capped retry timing, setup pause/resume and shutdown. These tests do not load vendor code or access hardware. Candidate hardware recovery and sustained-use acceptance remain pending; do not mark the reported native crash resolved from these fixtures alone.
+Automated coverage includes JavaScript failure paths, chunked input framing, disconnect notifications and real synthetic subprocesses for signal termination, kit-load exit, sleep/wake pause and resume, automatic restart, ready messages, capped retry timing, setup pause/resume and shutdown. These tests do not load vendor code or access hardware. Candidate hardware recovery, Input 1.1.0 device writes, Layer 5 Antigravity switching and sustained-use acceptance remain pending; do not mark them verified from these fixtures alone.
 
 ## Automated checks
 
@@ -100,22 +100,22 @@ These results cover the tested device and setup. They do not establish wireless 
 
 Complete this checklist on the source build you intend to use. Do not mark a row complete from unit tests or results from a different build.
 
-Record macOS, Input, firmware, ChatGPT, Claude and dictation-tool versions; dictation mode and shortcut; keyboard layout; helper commit; and test date. Use synthetic text only. Repeat the dictation checks when changing tools, even if the shortcut stays the same.
+Record macOS, Input, firmware, ChatGPT, Claude, Antigravity and dictation-tool versions; dictation mode and shortcut; keyboard layout; helper commit; and test date. Use synthetic text only. Repeat the dictation checks when changing tools, even if the shortcut stays the same.
 
-| Test | Tested build | 1 Codex | 2 ChatGPT | 3 Claude Code | 4 Claude Chat |
-| --- | --- | --- | --- | --- | --- |
-| Layer selects correct foreground view, setup open | `5c5098d` | User-reported pass | User-reported pass | User-reported pass | User-reported pass |
-| Dictation start/stop and insertion | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass |
-| New chat, Escape, @, Backspace, Undo, Shift+Return (⇧ ↵), Submit | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass |
-| Search and model picker | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass |
-| Copy response | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass |
-| Y allows once, X denies a permission request | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass |
-| Y/X with no request leave KEEP THIS DRAFT untouched | Not verified | Pending | Pending | Pending | Pending |
-| Joystick all eight directions and dial rotation/press | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass |
+| Test | Tested build | 1 Codex | 2 ChatGPT | 3 Claude Code | 4 Claude Chat | 5 Antigravity |
+| --- | --- | --- | --- | --- | --- | --- |
+| Layer selects correct foreground view, setup open | `5c5098d` | User-reported pass | User-reported pass | User-reported pass | User-reported pass | Pending |
+| Dictation start/stop and insertion | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass | Pending |
+| New chat, Escape, @, Backspace, Undo, Shift+Return (⇧ ↵), Submit | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass | Pending |
+| Search and model picker | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass | Pending |
+| Copy response | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass | Fail-closed beep (Pending) |
+| Y allows once, X denies a permission request | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass | Fail-closed beep (Pending) |
+| Y/X with no request leave KEEP THIS DRAFT untouched | Not verified | Pending | Pending | Pending | Pending | Pending |
+| Joystick all eight directions and dial rotation/press | `ed16b63` | User-reported pass | User-reported pass | User-reported pass | User-reported pass | Pending |
 
-Each pass applies only to its row's tested build on both USB and Bluetooth. The full commit IDs and executable hashes are recorded above. The `ed16b63` control results do not establish control coverage on `5c5098d`; only switching and signed-update permission retention were confirmed on version 0.2.1, build 3. Three consecutive dictation attempts with exactly one insertion each, and Copy discrimination between assistant responses, user text and code blocks, still need explicit results.
+Each pass applies only to its row's tested build on both USB and Bluetooth. The full commit IDs and executable hashes are recorded above. The `ed16b63` control results do not establish control coverage on `5c5098d`; only switching and signed-update permission retention were confirmed on version 0.2.1, build 3. Three consecutive dictation attempts with exactly one insertion each, Copy discrimination between assistant responses, user text and code blocks, and all Layer 5 Antigravity checks still need explicit physical results.
 
-Test the full 1 → 2 → 3 → 4 → 1 cycle. Confirm both foreground app and selected view at each step, not just device colors. Record switching separately from action-key acceptance; a passing cycle does not verify dictation, Copy or approvals.
+Test the full 1 → 2 → 3 → 4 → 5 → 1 cycle. Confirm both foreground app and selected view at each step, not just device colors. Record switching separately from action-key acceptance; a passing cycle does not verify dictation, Copy or approvals.
 
 Also test foreground routing with a mismatched layer, rapid layer changes, USB disconnect/reconnect, missing Accessibility permission, missing Input Monitoring permission, repeated Claude copy after hidden toolbar reveal, two- and three-button permission panels, unrelated apps, and quitting/relaunching the helper. Quit must terminate its USB child; no standalone listener or action log should remain.
 
@@ -125,4 +125,4 @@ Check the helper menu while connected, after disconnecting the device, and after
 
 For ChatGPT approval checks, verify the visible Permissions card with and without its optional approval dropdown. Y must select only Allow once and X only Deny. Neither key may open the dropdown, act on similarly named controls outside the card, or act when more than one permission card is present. Unsupported card structures must do nothing.
 
-Check the interactive reference in a browser too: all four layer buttons, paired key highlighting, the eight joystick directions and the mobile layout.
+Check the interactive reference in a browser too: all five layer buttons, paired key highlighting, the eight joystick directions and the mobile layout.

@@ -28,6 +28,33 @@ struct SetupState {
             .contains { $0.resolvingSymlinksInPath().standardizedFileURL == location }
     }
 
+    static func isSupportedInputVersion(_ version: String?) -> Bool {
+        guard let version, !version.isEmpty else { return false }
+        let base = version.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)[0]
+        let segments = base.split(separator: ".", omittingEmptySubsequences: false)
+        guard (2...3).contains(segments.count) else { return false }
+        var numbers: [Int] = []
+        for segment in segments {
+            guard !segment.isEmpty, segment.allSatisfy(\.isASCII), segment.allSatisfy(\.isNumber),
+                  let parsed = Int(segment) else { return false }
+            numbers.append(parsed)
+        }
+        let patch = numbers.count > 2 ? numbers[2] : 0
+        return (numbers[0], numbers[1], patch) >= (0, 18, 4)
+    }
+
+    static func areAppsReady(installed: Bool, inputVersion: String?, hasKit: Bool, desktopAppsReady: [Bool]) -> Bool {
+        installed && isSupportedInputVersion(inputVersion) && hasKit && desktopAppsReady.contains(true)
+    }
+
+    static func installedLayerLabels(chatReady: Bool, claudeReady: Bool, antigravityReady: Bool) -> [String] {
+        var labels: [String] = []
+        if chatReady { labels.append(contentsOf: ["1 Codex", "2 ChatGPT"]) }
+        if claudeReady { labels.append(contentsOf: ["3 Claude Code", "4 Claude Chat"]) }
+        if antigravityReady { labels.append("5 Antigravity") }
+        return labels
+    }
+
     var permissionsReady: Bool { accessibility && inputMonitoring }
     var machineReady: Bool { appsReady && permissionsReady && connected && profileMatches && !busy }
     var canFinish: Bool { machineReady && dictationConfirmed && wiredConfirmed && controlsConfirmed }

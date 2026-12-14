@@ -4,7 +4,7 @@ import Foundation
 struct HelperHealth {
     enum Connection { case waiting, connected, unavailable }
     enum Switching { case idle, pending, sent, failed }
-    enum BridgeFailure { case crashed, exited, launchFailed }
+    enum BridgeFailure { case crashed, exited, launchFailed, kitUnavailable }
     // Closed vocabulary only: no target-app labels, errors, timestamps or history.
     enum ClaudeCopyFailure: String, CaseIterable {
         case attributeRead = "C1: accessibility read failed"
@@ -37,7 +37,7 @@ struct HelperHealth {
     mutating func receive(type: String, layer: Int?) {
         switch type {
         case "ready":
-            guard let layer, (1...4).contains(layer) else {
+            guard let layer, WorkspaceLayers.validRange.contains(layer) else {
                 connection = .unavailable
                 return
             }
@@ -75,6 +75,7 @@ struct HelperHealth {
             case .crashed: return "Device bridge: crashed; retrying within 30 seconds"
             case .exited: return "Device bridge: restarting after connection failure"
             case .launchFailed: return "Device bridge: could not launch; check Input installation"
+            case .kitUnavailable: return "Device bridge: Input device kit unavailable; check Input installation"
             case nil: return "Device bridge: unavailable; retrying"
             }
         }

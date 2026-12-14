@@ -9,6 +9,27 @@ enum SetupTests {
         for path in ["Downloads/Creator Micro AI.app", "Applications/Claude.app", "Applications/Creator Micro AI.app/Contents"] {
             precondition(!SetupState.isInstalled(at: home.appendingPathComponent(path), home: home))
         }
+        for supported in ["0.18.4", "0.18.5", "0.19.0", "1.0.0", "1.1.0", "1.1", "1.2.0-beta.1"] {
+            precondition(SetupState.isSupportedInputVersion(supported), "Expected Input \(supported) supported")
+        }
+        for unsupported in [nil, "", "0.18.3", "0.17.9", "0.9.9", "abc", "1..0", "1.2.3.4", "-1.0.0", "1.2.beta"] {
+            precondition(!SetupState.isSupportedInputVersion(unsupported), "Expected Input \(unsupported ?? "nil") rejected")
+        }
+        precondition(SetupState.areAppsReady(installed: true, inputVersion: "1.1.0", hasKit: true, desktopAppsReady: [false, false, true]),
+                     "One supported desktop app satisfies setup compatibility")
+        precondition(!SetupState.areAppsReady(installed: true, inputVersion: "1.1.0", hasKit: true, desktopAppsReady: [false, false, false]),
+                     "Zero supported desktop apps cannot satisfy setup compatibility")
+        precondition(!SetupState.areAppsReady(installed: true, inputVersion: "1.1.0", hasKit: false, desktopAppsReady: [true, true, true]),
+                     "Missing Input app.asar cannot satisfy setup compatibility")
+        precondition(!SetupState.areAppsReady(installed: false, inputVersion: "1.1.0", hasKit: true, desktopAppsReady: [true, true, true]),
+                     "Uninstalled helper cannot satisfy setup compatibility")
+        precondition(SetupState.installedLayerLabels(chatReady: true, claudeReady: true, antigravityReady: true)
+                     == ["1 Codex", "2 ChatGPT", "3 Claude Code", "4 Claude Chat", "5 Antigravity"])
+        precondition(SetupState.installedLayerLabels(chatReady: true, claudeReady: false, antigravityReady: false)
+                     == ["1 Codex", "2 ChatGPT"])
+        precondition(SetupState.installedLayerLabels(chatReady: false, claudeReady: false, antigravityReady: true)
+                     == ["5 Antigravity"])
+        precondition(SetupState.installedLayerLabels(chatReady: false, claudeReady: false, antigravityReady: false).isEmpty)
         var state = SetupState()
         precondition(state.canContinue && !state.canFinish)
         for step in SetupState.Step.allCases where step != .welcome {
