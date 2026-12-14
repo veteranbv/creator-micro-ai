@@ -18,17 +18,27 @@ certificate. Unlock the keychain locally before running a release. Do not put it
 password in command history, repository files or GitHub secrets.
 
 For automated local builds, you can instead supply `CREATOR_SIGNING_PASSWORD`
-through a secret manager. Use this only with a dedicated release keychain: the
-command unlocks it only for signing, then locks it on success, failure or
-interruption, even if it was already unlocked. Tests, compilation and notarization
-run outside that unlock window. The password must be nonempty, single-line and no
-more than 128 UTF-8 bytes, matching the macOS password prompt limit. Forced termination
-can prevent cleanup; lock the dedicated keychain yourself after force-quitting.
+(and optionally `CREATOR_NOTARY_PASSWORD` when using a separate `notary_keychain`)
+through a secret manager. Use these only with dedicated release keychains: the
+command unlocks the signing keychain only for `codesign`, unlocks a separate
+`notary_keychain` only for `notarytool` calls, and locks each immediately on
+success, failure or interruption, even if it was already unlocked. Tests and
+compilation run outside both unlock windows, and the signing key stays locked
+during notarization. Each password must be nonempty, single-line and no more
+than 128 UTF-8 bytes, matching the macOS password prompt limit. Forced
+termination can prevent cleanup; lock dedicated keychains yourself after
+force-quitting.
 
 For example, put only a secret reference in an ignored `private/.env`:
 
 ```dotenv
 CREATOR_SIGNING_PASSWORD=op://YOUR_VAULT/YOUR_SIGNING_ITEM/keychain-password
+```
+
+If you also use a separate `notary_keychain`, add its secret reference on another line:
+
+```dotenv
+CREATOR_NOTARY_PASSWORD=op://YOUR_VAULT/YOUR_NOTARY_ITEM/keychain-password
 ```
 
 Authenticate the 1Password CLI using your existing account or service-account
@@ -72,9 +82,13 @@ No Git attributes or user settings are changed by this check.
 automation does not change private-key access rules. During one-time setup,
 authorize the system codesign tool for this identity; do not allow all applications.
 
-Save notarization credentials interactively with `xcrun notarytool store-credentials`.
-Use its secure prompt, not a password argument. Run `xcrun notarytool store-credentials --help`
-for the installed tool's options. The release command uses only the saved profile name.
+Save notarization credentials with `xcrun notarytool store-credentials` (using an
+App Store Connect API key or app-specific password). Storing them in a separate
+dedicated `notary_keychain` isolates them from macOS login-keychain sync and keeps
+them separate from your signing private key. Use interactive prompts or a secret
+manager rather than putting passwords in shell history. Run
+`xcrun notarytool store-credentials --help` for options. The release command uses
+only the saved profile name and optional keychain path.
 
 Create an ignored `private/release.json` file on the signing Mac:
 

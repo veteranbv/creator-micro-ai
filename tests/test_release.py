@@ -77,9 +77,9 @@ class ReleaseTests(unittest.TestCase):
             return json.dumps({"status": self.status})
         return ""
 
-    def execute(self, password=None):
+    def execute(self, password=None, notary_password=None):
         with patch.object(release, "ROOT", self.root), patch.object(release, "run", side_effect=self.command):
-            release.release(self.config, REVISION, password)
+            release.release(self.config, REVISION, password, notary_password)
 
     def test_keychain_is_unlocked_only_for_signing(self):
         self.execute("synthetic")
@@ -91,6 +91,36 @@ class ReleaseTests(unittest.TestCase):
                          "Sign using local keychain", "Restore keychain search list", "Lock dedicated signing keychain"])
         self.assertLess(labels.index("Build both Mac architectures"), unlock)
         self.assertLess(lock, labels.index("Submit to Apple notarization"))
+
+    def test_notary_keychain_unlocks_only_for_notarization_and_stays_separate(self):
+        notary_kc = self.root / "notary.keychain-db"
+        notary_kc.touch()
+        self.config["notary_keychain"] = str(notary_kc)
+        self.execute("synthetic-signing", "synthetic-notary")
+        labels = [label for label, _ in self.calls]
+        signing_unlock = labels.index("Unlock dedicated signing keychain")
+        signing_lock = labels.index("Lock dedicated signing keychain")
+        notary_unlocks = [i for i, label in enumerate(labels) if label == "Unlock dedicated notary keychain"]
+        notary_locks = [i for i, label in enumerate(labels) if label == "Lock dedicated notary keychain"]
+        self.assertEqual(len(notary_unlocks), 2)
+        self.assertEqual(len(notary_locks), 2)
+        self.assertEqual(labels[notary_unlocks[0]:notary_locks[0] + 1], [
+            "Unlock dedicated notary keychain", "Check saved notarization credentials", "Lock dedicated notary keychain"
+        ])
+        self.assertEqual(labels[notary_unlocks[1]:notary_locks[1] + 1], [
+            "Unlock dedicated notary keychain", "Submit to Apple notarization", "Lock dedicated notary keychain"
+        ])
+        self.assertLess(notary_locks[0], signing_unlock)
+        self.assertLess(signing_lock, notary_unlocks[1])
+
+    def test_notary_password_requires_separate_notary_keychain(self):
+        with self.assertRaisesRegex(RuntimeError, "notary_keychain"):
+            self.execute("synthetic", "synthetic-notary")
+        self.assertEqual(self.calls, [])
+        self.config["notary_keychain"] = self.config["keychain"]
+        with self.assertRaisesRegex(RuntimeError, "separate notary_keychain"):
+            self.execute("synthetic", "synthetic-notary")
+        self.assertEqual(self.calls, [])
 
     def test_sensitive_release_tools_use_fixed_system_paths(self):
         with patch.dict(os.environ, {"PATH": "/synthetic/shadow-tools"}):
@@ -546,7 +576,8 @@ class ReleaseTests(unittest.TestCase):
 
     def test_child_tools_receive_only_environment_allowlist(self):
         environment = {"PATH": "/synthetic/tools", "HOME": "/synthetic/home", "TMPDIR": "/synthetic/tmp",
-                       "CREATOR_SIGNING_PASSWORD": "synthetic", "OP_SERVICE_ACCOUNT_TOKEN": "synthetic",
+                       "CREATOR_SIGNING_PASSWORD": "synthetic", "CREATOR_NOTARY_PASSWORD": "synthetic",
+                       "OP_SERVICE_ACCOUNT_TOKEN": "synthetic",
                        "UNRELATED_SECRET": "synthetic"}
         with patch.dict(os.environ, environment, clear=True), patch.object(release.subprocess, "Popen") as command:
             process = command.return_value.__enter__.return_value
