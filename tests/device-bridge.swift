@@ -20,7 +20,61 @@ enum DeviceBridgeTests {
         return child
     }
 
+    // Ignores SIGTERM and closed input, like a vendor call that blocks the event loop.
+    static func blockedFixture() -> Process {
+        let child = fixture()
+        child.arguments = ["-c", "trap '' TERM; printf '%s\\n' '{\"type\":\"ready\",\"layer\":1}'; while :; do /bin/sleep 0.2; done"]
+        return child
+    }
+
+    static func killed(_ child: Process) -> Bool {
+        !child.isRunning && child.terminationReason == .uncaughtSignal && child.terminationStatus == SIGKILL
+    }
+
+    static func blockedChildTests() {
+        var children: [Process] = [], ready = 0, failures = 0
+        let bridge = DeviceBridge(makeProcess: {
+            let child = blockedFixture()
+            children.append(child)
+            return child
+        })
+        bridge.onMessage = { if $0.type == "ready" { ready += 1 } }
+        bridge.onFailure = { _ in failures += 1 }
+        bridge.start()
+        until("Blocked child is ready") { ready == 1 }
+        var paused: Bool?
+        bridge.pauseForSetup { paused = $0 }
+        until("Setup pause outlasts a blocked child") { paused != nil }
+        precondition(paused == true && killed(children[0]), "A blocked child must be killed before setup gives up")
+        bridge.resumeAfterSetup()
+        until("Restart after killing a blocked child") { ready == 2 }
+
+        // Wake while the old child is still blocked. Its forced exit starts the new one.
+        bridge.pauseForSleep()
+        bridge.resumeAfterWake()
+        precondition(children.count == 2 && children[1].isRunning, "Never run two children at once")
+        until("Replace a blocked child after wake") { ready == 3 }
+        precondition(killed(children[1]) && failures == 0, "An intentional kill is not a crash")
+
+        // Quit cannot rely on later main-queue work.
+        var began = Date()
+        bridge.stopAndWait()
+        precondition(-began.timeIntervalSinceNow < 4)
+        until("Quit kills a blocked child", timeout: 1) { killed(children[2]) }
+
+        let healthy = fixture()
+        let healthyBridge = DeviceBridge(makeProcess: { healthy })
+        var healthyReady = false
+        healthyBridge.onMessage = { if $0.type == "ready" { healthyReady = true } }
+        healthyBridge.start()
+        until("Healthy child is ready") { healthyReady }
+        began = Date()
+        healthyBridge.stopAndWait()
+        precondition(!healthy.isRunning && -began.timeIntervalSinceNow < 2, "A healthy child must not delay quit")
+    }
+
     static func main() {
+        blockedChildTests()
         // The production class talks to a real child over pipes. No vendor code,
         // permission requests, keyboard events or device connections are used.
         var children: [Process] = [], failures: [HelperHealth.BridgeFailure] = []
@@ -180,6 +234,6 @@ enum DeviceBridgeTests {
         sleepBridge.resumeAfterWake(shouldRestart: false)
         precondition(sleepChildren.count == 3, "Wake with shouldRestart=false must not launch without permissions")
         sleepBridge.stop()
-        print("PASS: real child signal/restart, kit exit, sleep/wake, pipe delivery, bounded retry, healthy reset, setup pause/resume and quit. No device access.")
+        print("PASS: real child signal/restart, blocked child kill, kit exit, sleep/wake, pipe delivery, bounded retry, healthy reset, setup pause/resume and quit. No device access.")
     }
 }

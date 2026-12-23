@@ -19,7 +19,9 @@ BUNDLE_ID = "community.creatormicroai.helper"
 
 
 def run(label, *command, cwd=ROOT, timeout=1200, input=None):
-    print(label, flush=True)
+    # After the terminal closes, a failed progress line must not skip cleanup commands.
+    with contextlib.suppress(OSError):
+        print(label, flush=True)
     # Preserve PATH, but invoke release tools and their build children explicitly.
     environment = {key: value for key, value in os.environ.items() if key in {
         "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL",
@@ -291,9 +293,17 @@ def main():
     parser.add_argument("--config", type=pathlib.Path, default=ROOT / "private/release.json")
     parser.add_argument("--revision", required=True, help="Full reviewed commit SHA")
     args = parser.parse_args()
+    # Closing the terminal sends SIGHUP. Keep it ignored when nohup asked for that.
+    signals = [signal.SIGTERM]
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        signals.append(signal.SIGHUP)
     def interrupted(signum, frame):
+        # The kernel and the shell can both send SIGHUP. A repeat must not stop the relock.
+        for repeated in signals:
+            signal.signal(repeated, signal.SIG_IGN)
         raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, interrupted)
+    for handled in signals:
+        signal.signal(handled, interrupted)
     try:
         if sys.platform != "darwin" or os.environ.get("GITHUB_ACTIONS") == "true":
             raise RuntimeError("Signing runs locally on macOS, not in GitHub Actions.")
@@ -302,7 +312,8 @@ def main():
         config = settings(args.config)
         release(config, args.revision, password, notary_password)
     except KeyboardInterrupt:
-        print("Release interrupted; no new release was published.", file=sys.stderr)
+        with contextlib.suppress(OSError):
+            print("Release interrupted; no new release was published.", file=sys.stderr)
         return 1
     except (RuntimeError, OSError) as error:
         # Never print raw OS errors, which may contain private paths.

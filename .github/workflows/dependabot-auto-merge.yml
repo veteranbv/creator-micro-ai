@@ -1,6 +1,6 @@
 name: Dependabot Auto-Merge
 
-# Automatically enables GitHub auto-merge (squash) on Dependabot minor/patch
+# Automatically enables GitHub auto-merge (rebase) on Dependabot minor/patch
 # PRs for application/tooling ecosystems. Required CI checks and branch
 # protection still gate every merge; major bumps, docker-compose stacks, and
 # OpenTofu provider bumps remain manual. Changes under .github/ (such as
@@ -41,4 +41,4 @@ jobs:
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr merge --auto --squash --delete-branch "$PR_URL"
+        run: gh pr merge --auto --rebase --delete-branch "$PR_URL"

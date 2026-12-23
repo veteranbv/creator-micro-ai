@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import plistlib
+import pty
 import py_compile
 import subprocess
 import signal
@@ -636,6 +637,42 @@ class ReleaseTests(unittest.TestCase):
                         if time.monotonic() >= deadline:
                             self.fail("Synthetic descendant survived command cleanup")
                         time.sleep(0.02)
+
+    def start_release_in_terminal(self, prefix=()):
+        """Run main in a real pseudo-terminal, holding a synthetic unlocked keychain."""
+        log = self.root / "log"
+        fixture = pathlib.Path(__file__).with_name("release_terminal_fixture.py")
+        environment = {key: value for key, value in os.environ.items() if key != "GITHUB_ACTIONS"}
+        master, slave = pty.openpty()
+        process = subprocess.Popen([*prefix, sys.executable, str(fixture), str(log)],
+                                   stdin=slave, stdout=slave, stderr=slave, env=environment, start_new_session=True)
+        os.close(slave)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        deadline = time.monotonic() + 15
+        while not (log.exists() and "Holding" in log.read_text()):
+            self.assertLess(time.monotonic(), deadline, "Synthetic release did not start")
+            time.sleep(0.02)
+        return process, master, log
+
+    def test_closed_terminal_relocks_keychain(self):
+        process, master, log = self.start_release_in_terminal()
+        os.close(master)
+        # The shell can repeat the hangup while cleanup is running.
+        for _ in range(5):
+            time.sleep(0.05)
+            if process.poll() is None:
+                process.send_signal(signal.SIGHUP)
+        process.wait(timeout=15)
+        self.assertEqual(log.read_text().splitlines()[-1], "Lock dedicated signing keychain")
+
+    def test_nohup_release_ignores_hangup(self):
+        process, master, log = self.start_release_in_terminal(("/usr/bin/nohup",))
+        self.addCleanup(os.close, master)
+        process.send_signal(signal.SIGHUP)
+        time.sleep(0.5)
+        self.assertIsNone(process.poll())
+        self.assertNotIn("Lock dedicated signing keychain", log.read_text())
 
 
 if __name__ == "__main__":
