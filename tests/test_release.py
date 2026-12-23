@@ -638,13 +638,13 @@ class ReleaseTests(unittest.TestCase):
                             self.fail("Synthetic descendant survived command cleanup")
                         time.sleep(0.02)
 
-    def start_release_in_terminal(self, prefix=()):
+    def start_release_in_terminal(self, *options):
         """Run main in a real pseudo-terminal, holding a synthetic unlocked keychain."""
         log = self.root / "log"
         fixture = pathlib.Path(__file__).with_name("release_terminal_fixture.py")
         environment = {key: value for key, value in os.environ.items() if key != "GITHUB_ACTIONS"}
         master, slave = pty.openpty()
-        process = subprocess.Popen([*prefix, sys.executable, str(fixture), str(log)],
+        process = subprocess.Popen([sys.executable, str(fixture), str(log), *options],
                                    stdin=slave, stdout=slave, stderr=slave, env=environment, start_new_session=True)
         os.close(slave)
         self.addCleanup(process.wait)
@@ -666,8 +666,8 @@ class ReleaseTests(unittest.TestCase):
         process.wait(timeout=15)
         self.assertEqual(log.read_text().splitlines()[-1], "Lock dedicated signing keychain")
 
-    def test_nohup_release_ignores_hangup(self):
-        process, master, log = self.start_release_in_terminal(("/usr/bin/nohup",))
+    def test_inherited_ignored_hangup_is_kept(self):
+        process, master, log = self.start_release_in_terminal("ignore-hangup")
         self.addCleanup(os.close, master)
         process.send_signal(signal.SIGHUP)
         time.sleep(0.5)
