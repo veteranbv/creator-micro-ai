@@ -2,6 +2,7 @@
 import fcntl
 import importlib.util
 import pathlib
+import signal
 import sys
 import termios
 import time
@@ -26,6 +27,9 @@ def hold_keychain(config, *_args):
 
 
 fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+if "ignore-hangup" in sys.argv:
+    # nohup starts its command in this state.
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
 sys.argv[1:] = ["--revision", "fixture"]
 with (patch.object(release, "run", record), patch.object(release, "release", hold_keychain),
       patch.object(release, "settings", lambda _path: {"keychain": "fixture"}),
