@@ -73,6 +73,9 @@ final class DeviceBridge {
     private var readyAt: TimeInterval?
     private var retryWork: DispatchWorkItem?
     private var expectedExits: Set<ObjectIdentifier> = []
+    // The child gives its own cleanup two seconds after SIGTERM. A vendor call that
+    // blocks its event loop never sees the signal, so force the exit after that.
+    private static let killDelay: TimeInterval = 3
     private let makeProcess: () -> Process?
     private let uptime: () -> TimeInterval
     private var shouldStop: Bool { permanentlyStopped || pausedForSetup || pausedForSleep }
@@ -187,14 +190,14 @@ final class DeviceBridge {
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
         data.append(0x0A)
         do { try input.write(contentsOf: data); return requestID }
-        catch { process?.terminate(); return nil }
+        catch { terminateCurrent(); return nil }
     }
 
     private func consume(_ data: Data) {
         buffer.append(data)
         while let newline = buffer.firstIndex(of: 0x0A) {
             let line = buffer.prefix(upTo: newline)
-            guard line.count <= 4096 else { process?.terminate(); return }
+            guard line.count <= 4096 else { terminateCurrent(); return }
             buffer.removeSubrange(...newline)
             guard let message = try? JSONDecoder().decode(BridgeMessage.self, from: line),
                   ["ready", "layer", "applied", "error"].contains(message.type),
@@ -202,7 +205,7 @@ final class DeviceBridge {
             if message.type == "ready", message.layer != nil, readyAt == nil { readyAt = uptime() }
             onMessage?(message)
         }
-        if buffer.count > 4096 { buffer.removeAll(); process?.terminate() }
+        if buffer.count > 4096 { buffer.removeAll(); terminateCurrent() }
     }
 
     private func closeHandles() {
@@ -221,13 +224,34 @@ final class DeviceBridge {
         closeHandles()
         if let task = process {
             expectedExits.insert(ObjectIdentifier(task))
-            task.terminate()
+            terminateCurrent()
         }
+    }
+
+    private func terminateCurrent() {
+        guard let task = process else { return }
+        task.terminate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.killDelay) { Self.forceExit(task) }
+    }
+
+    private static func forceExit(_ task: Process) {
+        if task.isRunning { kill(task.processIdentifier, SIGKILL) }
     }
 
     func stop() {
         permanentlyStopped = true
         suspendChild()
+    }
+
+    // The app exits as soon as applicationWillTerminate returns, so no later
+    // main-queue work can run. Wait here, for a bounded time, instead.
+    func stopAndWait() {
+        let task = process
+        stop()
+        guard let task else { return }
+        let deadline = Date().addingTimeInterval(Self.killDelay)
+        while task.isRunning, Date() < deadline { usleep(20_000) }
+        Self.forceExit(task)
     }
 
     func pauseForSetup(completion: @escaping (Bool) -> Void) {
@@ -370,6 +394,6 @@ final class HelperLifecycle: NSObject, NSApplicationDelegate {
     @objc private func quitHelper() { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
-        bridge.stop()
+        bridge.stopAndWait()
     }
 }
