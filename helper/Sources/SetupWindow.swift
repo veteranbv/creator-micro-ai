@@ -13,6 +13,7 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
     private let operation = SetupDeviceOperation()
     private var state = SetupState()
     private let defaults: UserDefaults
+    private let applications: URL
     private let build: String
     private let body = SetupContentStack()
     private let sidebar = NSStackView()
@@ -29,11 +30,13 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
 
     init(health: @escaping () -> HelperHealth,
          pauseBridge: @escaping (@escaping (Bool) -> Void) -> Void,
-         resumeBridge: @escaping () -> Void, defaults: UserDefaults = .standard) {
+         resumeBridge: @escaping () -> Void, defaults: UserDefaults = .standard,
+         applications: URL = URL(fileURLWithPath: "/Applications")) {
         self.health = health
         self.pauseBridge = pauseBridge
         self.resumeBridge = resumeBridge
         self.defaults = defaults
+        self.applications = applications
         if let executable = Bundle.main.executableURL, let bytes = try? Data(contentsOf: executable) {
             build = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         } else { build = UUID().uuidString }
@@ -295,13 +298,16 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
             state.profileMatches = false
             if !state.busy { message = "Device disconnected. Reconnect by USB and check the profile again before finishing." }
         }
-        let input = Bundle(url: URL(fileURLWithPath: "/Applications/input.app"))
-        let version = input?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        let kit = FileManager.default.fileExists(atPath: "/Applications/input.app/Contents/Resources/app.asar")
+        func installedInfo(_ app: String, _ key: String) -> String? {
+            SetupState.appInfo(at: applications.appendingPathComponent(app))?[key] as? String
+        }
+        let version = installedInfo("input.app", "CFBundleShortVersionString")
+        let kit = FileManager.default.fileExists(
+            atPath: applications.appendingPathComponent("input.app/Contents/Resources/app.asar").path)
         let inputReady = SetupState.isSupportedInputVersion(version) && kit
-        let chatReady = Bundle(url: URL(fileURLWithPath: "/Applications/ChatGPT.app"))?.bundleIdentifier == "com.openai.codex"
-        let claudeReady = Bundle(url: URL(fileURLWithPath: "/Applications/Claude.app"))?.bundleIdentifier == "com.anthropic.claudefordesktop"
-        let antigravityReady = Bundle(url: URL(fileURLWithPath: "/Applications/Antigravity.app"))?.bundleIdentifier == "com.google.antigravity"
+        let chatReady = installedInfo("ChatGPT.app", "CFBundleIdentifier") == "com.openai.codex"
+        let claudeReady = installedInfo("Claude.app", "CFBundleIdentifier") == "com.anthropic.claudefordesktop"
+        let antigravityReady = installedInfo("Antigravity.app", "CFBundleIdentifier") == "com.google.antigravity"
         let anyDesktopReady = chatReady || claudeReady || antigravityReady
         let installed = SetupState.isInstalled(at: Bundle.main.bundleURL, home: FileManager.default.homeDirectoryForCurrentUser)
         state.appsReady = SetupState.areAppsReady(installed: installed, inputVersion: version, hasKit: kit,

@@ -28,6 +28,12 @@ struct SetupState {
             .contains { $0.resolvingSymlinksInPath().standardizedFileURL == location }
     }
 
+    // Bundle keeps the first Info.plist it reads for a path until this process ends.
+    // Read the file each time, so an app updated while Setup is open is noticed.
+    static func appInfo(at url: URL) -> [String: Any]? {
+        CFBundleCopyInfoDictionaryInDirectory(url as CFURL) as? [String: Any]
+    }
+
     static func isSupportedInputVersion(_ version: String?) -> Bool {
         guard let version, !version.isEmpty else { return false }
         let base = version.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)[0]
