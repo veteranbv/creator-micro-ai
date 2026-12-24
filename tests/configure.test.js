@@ -91,6 +91,20 @@ for(const failReadback of [false,true]) test('apply reports recovery before writ
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
+test('a connection that fails to close keeps the verified result and the first error',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'profile-test-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ let data=JSON.stringify({version:1,profiles:[],macros:[]}),stuck=false;
+ const kit={WLDeviceDiscovery:class{findWLDevices(){return [{deviceType:'creator_micro_v2'}];}},
+  WLDeviceCommImpl:class{async connect(){return true;}async disconnect(){throw Error('CLOSE_FAILED');}},
+  WLRPCApi:class{async readFileChunked(){return data;}async writeFileChunkedFromStr(name,value){if(!stuck)data=value;return {ok:true};}}};
+ const options={backupBase:dir,log:()=>{}};
+ assert.equal((await configure('--check',undefined,kit,options)).matches,false);
+ assert.equal((await configure('--apply',undefined,kit,options)).matches,true);
+ data=JSON.stringify({version:1,profiles:[],macros:[]});stuck=true;
+ await assert.rejects(configure('--apply',undefined,kit,options),/READBACK_MISMATCH/);
+});
+
 // Every refusal below must happen before the device is written.
 const profile={version:1,profiles:[],macros:[]};
 const supported={deviceType:'creator_micro_v2'};

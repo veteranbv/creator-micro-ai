@@ -52,7 +52,10 @@ async function configure(command, restorePath, kit, options = {}) {
     assert.deepEqual(JSON.parse(await read()), after, 'READBACK_MISMATCH_RESTORE_BACKUP');
     log('Device readback verified. Restart Input to refresh its cached labels. Run the physical acceptance checklist.');
     return { matches: command === '--apply' };
-  } finally { await comm.disconnect(); }
+  } finally {
+    // The result is already known here. A failed close must not turn a verified write into a failed one.
+    try { await comm.disconnect(); } catch {}
+  }
 }
 if (require.main === module) {
   const setup = process.argv[2] === '--setup';

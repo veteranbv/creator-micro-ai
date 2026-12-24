@@ -35,7 +35,7 @@ enum SetupWindowPreview {
     static func main() {
         if CommandLine.arguments.dropFirst().first == "--lifecycle" { checkLifecycle(); return }
         let render = CommandLine.arguments.dropFirst().first == "--render"
-        if render { renderScreens(); return }
+        if render { checkInstalledApps(); renderScreens(); return }
         guard let step = Int(CommandLine.arguments.dropFirst().first ?? "0"), (0...6).contains(step) else { return }
         let suite = "community.creatormicroai.setup-fixture-preferences"
         let defaults = preferences(suite)
@@ -90,6 +90,53 @@ enum SetupWindowPreview {
             require(app.activationPolicy() == .accessory, "Closing setup must preserve accessory activation policy")
         }
         print("Setup open, close and reopen preserve accessory activation policy. No device access.")
+    }
+
+    // Apps are updated, replaced and removed while Setup stays open.
+    static func checkInstalledApps() {
+        _ = NSApplication.shared
+        let files = FileManager.default
+        let applications = files.temporaryDirectory.appendingPathComponent("setup-apps-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: applications) }
+        func install(_ app: String, identifier: String, version: String) {
+            let contents = applications.appendingPathComponent("\(app)/Contents")
+            do {
+                try files.createDirectory(at: contents.appendingPathComponent("Resources"), withIntermediateDirectories: true)
+                let info: NSDictionary = ["CFBundleIdentifier": identifier, "CFBundleShortVersionString": version]
+                try info.write(to: contents.appendingPathComponent("Info.plist"))
+                try Data().write(to: contents.appendingPathComponent("Resources/app.asar"))
+            } catch { require(false, "Fixture app could not be written") }
+        }
+        func remove(_ app: String) {
+            do { try files.removeItem(at: applications.appendingPathComponent(app)) }
+            catch { require(false, "Fixture app could not be removed") }
+        }
+        let suite = "community.creatormicroai.setup-fixture-preferences"
+        let defaults = preferences(suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["step": SetupState.Step.apps.rawValue, "build": executableFingerprint()], forKey: "setupProgress")
+        install("input.app", identifier: "example.input", version: "0.18.3")
+        install("Claude.app", identifier: "example.other", version: "1.0")
+        let controller = SetupWindow(health: { HelperHealth() }, pauseBridge: { $0(false) }, resumeBridge: {},
+                                     defaults: defaults, applications: applications)
+        func shows(_ text: String) -> Bool {
+            func contains(_ node: NSView) -> Bool {
+                (node as? NSTextField)?.stringValue.hasPrefix(text) == true || node.subviews.contains(where: contains)
+            }
+            controller.refresh()
+            guard let view = controller.window?.contentView else { return false }
+            return contains(view)
+        }
+        let inputNeeded = "Needs attention: install Work Louder Input"
+        require(shows(inputNeeded) && !shows("✓ Claude detected"), "Unsupported apps must need attention")
+        install("input.app", identifier: "example.input", version: "0.18.4")
+        install("Claude.app", identifier: "com.anthropic.claudefordesktop", version: "1.0")
+        require(shows("✓ Input 0.18.4 detected"), "An Input update must be noticed while Setup is open")
+        require(shows("✓ Claude detected"), "A replaced desktop app must be noticed while Setup is open")
+        remove("input.app")
+        remove("Claude.app")
+        require(shows(inputNeeded) && !shows("✓ Claude detected"), "Removed apps must need attention again")
+        print("Setup notices updated, replaced and removed apps. Synthetic app folders only.")
     }
 
     // Render only this fixture's view, not the screen or other apps.
