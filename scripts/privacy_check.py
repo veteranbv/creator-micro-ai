@@ -11,7 +11,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 LOCAL_DIRECTORIES = {"build", "__pycache__", "node_modules", "private", ".swift-module-cache"}
 EXCLUDED = {".git"} | LOCAL_DIRECTORIES
 SECRET_PATTERNS = [
-    rb"/Users/[A-Za-z0-9_.-]+/", rb"/home/[A-Za-z0-9_.-]+/",
+    # The account name is the private part, so nothing has to follow it.
+    rb"/(?:Users|home)/[.-]*[A-Za-z0-9_]",
     rb"gh[pousr]_[A-Za-z0-9]{20,}", rb"github_pat_[A-Za-z0-9_]{20,}",
     rb"sk-[A-Za-z0-9_-]{30,}", rb"-----BEGIN [A-Z ]*PRIVATE KEY-----",
     rb"ops_[A-Za-z0-9_-]{20,}",
