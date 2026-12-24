@@ -752,6 +752,14 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue(content_findings("notes.md", b"/Users/" + b"synthetic/Documents"))
         self.assertTrue(content_findings("helper/main.swift", b"NSPasteboard"))
 
+    def test_a_home_path_is_private_even_when_it_ends_at_the_account_name(self):
+        for base in (b"/Users/", b"/home/"):
+            for text in (b"%s", b"cd %s\n", b'"%s"', b"in %s, then", b"%s/Documents"):
+                self.assertEqual(content_findings("notes.md", text % (base + b"synthetic")),
+                                 ["possible credential or personal absolute path"], text)
+            for text in (b"%s", b"Accounts live in %s.", b"under %s<name>/Documents", b"%s*/Library"):
+                self.assertEqual(content_findings("notes.md", text % base), [], text)
+
     def test_clean_tip_cannot_hide_an_unapproved_domain_in_history(self):
         with tempfile.TemporaryDirectory(prefix="publication-test-") as directory:
             root = pathlib.Path(directory)
