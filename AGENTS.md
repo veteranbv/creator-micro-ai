@@ -39,4 +39,4 @@ Reviewers (Codex, Claude Code, humans) apply these to every PR.
 
 As of 2026-12-02, the vendored exact-version review evaluator exempts two low-risk PR classes from requiring a manual `@codex review` request or completion (all other checks, thread resolution, and anti-attribution rules still apply):
 - `docs_only`: PRs touching only `README.md` or `docs/**/*.md`.
-- `dependabot_minor_or_patch`: PRs authored by `dependabot[bot]` touching only dependency manifests/lockfiles (outside `.github/`) for minor, patch, or dev-only updates. `.github/` workflow updates stay non-exempt.
+- `dependabot_minor_or_patch`: PRs authored by `dependabot[bot]` touching only dependency manifests/lockfiles (outside `.github/`) for minor or patch updates. A new 0.x version (`0.14` to `0.15`) needs a review. `.github/` workflow updates stay non-exempt.

@@ -52,7 +52,7 @@ SOURCE_REFERENCES = {
     "setupItem.target", "DispatchQueue.global", "pipe.fileHandleForReading.read",
     "NSWorkspace.shared.open", "back.target", "next.target", "relaunch.run",
     # Vendored review evaluator (.github/scripts/review_*.py).
-    "collections.abc", "spec.name",
+    "collections.abc", "entry.group", "spec.name", "update.group",
     "self.health", "self.operation.run", "window.center", "app.run",
     # Fixed macOS System Settings pane identifier, not a network host.
     "com.apple.preference.security",
