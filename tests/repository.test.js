@@ -27,6 +27,12 @@ test('trusted review gate runs the default-branch evaluator with a read-only tok
  assert.ok(!fs.existsSync(path.join(root,'.github/workflows/review-gate.yml')),'legacy pull_request gate');
  for(const legacy of ['review_gate.py','test_review_gate.py'])assert.ok(!fs.existsSync(path.join(root,'.github/scripts',legacy)),legacy);
 });
+test('docs-only and workflow-only pull requests run these tests',()=>{
+ const job=read('.github/workflows/ci.yml').split(/^  content-safety:\n/m)[1].split(/^  \S/m)[0];
+ assert.match(job,/^        run: node --test tests\/\*\.test\.js$/m);
+ assert.match(job,/^          fetch-depth: 0$/m);
+ assert.doesNotMatch(job,/^ *(?:- )?(?:if|needs|continue-on-error):/m);
+});
 test('review retrigger admits only the Codex bot and never checks out code',()=>{
  const retrigger=read('.github/workflows/review-gate-retrigger.yml');
  assert.doesNotMatch(retrigger,/uses:\s*actions\/checkout/);

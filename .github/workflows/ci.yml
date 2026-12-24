@@ -83,7 +83,8 @@ jobs:
           echo "Classified paths: docs_only=${docs_only} workflows=${workflows} code=${code}"
 
   # Privacy and publication scans stay unconditional so docs-only and
-  # workflow-only PRs cannot bypass credential or metadata checks.
+  # workflow-only PRs cannot bypass credential or metadata checks. The Node
+  # tests check the docs and the review gate workflows, so they run here too.
   content-safety:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -97,6 +98,8 @@ jobs:
           set -euo pipefail
           python3 scripts/privacy_check.py
           python3 scripts/publication_check.py --all-history
+      - name: Documentation and workflow tests
+        run: node --test tests/*.test.js
 
   # Cheap workflow checks stay on Linux; macOS minutes cost several times more.
   workflow-policy:
