@@ -147,3 +147,102 @@ for (const count of [0,2]) {
   assert.equal(await exited,0);
  });
 }
+
+// Synthetic device for the guards below. `vendor` overrides single vendor calls.
+function bridge(t,vendor={}) {
+ const io=new EventEmitter();io.stdin=new PassThrough();io.stdout=new PassThrough();
+ // Closing input also stops polling when an assertion fails, so the run cannot hang.
+ t.after(()=>io.stdin.end());
+ const state={messages:[],exits:[],calls:[],layer:1,parent:io};
+ io.exit=code=>{state.exits.push(code);};
+ io.stdout.on('data',data=>state.messages.push(...data.toString().trim().split('\n').map(line=>JSON.parse(line))));
+ const call=(name,fallback)=>async value=>{state.calls.push(name);return vendor[name]?vendor[name](state,value):fallback?.(value);};
+ state.kit={WLDeviceDiscovery:class{findWLDevices(){state.calls.push('find');return vendor.devices||[{deviceType:'creator_micro_v2'}];}},
+  WLDeviceCommImpl:class{onConnectionEvent(listener){state.event=listener;}connect=call('connect',device=>{state.device=device;return true;});disconnect=call('disconnect');},
+  WLRPCApi:class{
+   getDeviceStatus=call('status',()=>({ok:true,value:{selectedLayerIndex:state.layer}}));
+   sendFocusApp=call('focus',()=>{state.layer=2;return {ok:true};});}};
+ state.focus=requestId=>io.stdin.write(JSON.stringify({type:'focus',token:'cc.worklouder.ai.chatgpt',requestId})+'\n');
+ state.count=name=>state.calls.filter(entry=>entry===name).length;
+ return state;
+}
+const settle=async(turns=5)=>{for(let turn=0;turn<turns;turn++)await new Promise(resolve=>setImmediate(resolve));};
+const stalled=()=>new Promise(()=>{});
+
+test('oversized commands and request ID zero are rejected',()=>{
+ const command={type:'focus',token:'cc.worklouder.ai.codex',requestId:1};
+ assert.equal(commandFrom(JSON.stringify({...command,requestId:0})),null);
+ assert.equal(commandFrom(JSON.stringify({...command,extra:'x'.repeat(4096)})),null);
+});
+test('a malformed command is reported and the next one still works',async t=>{
+ const b=bridge(t);await run(b.kit,b.parent);await settle();
+ b.parent.stdin.write('{}\n');b.focus(3);await settle();
+ assert.deepEqual(b.messages,[{type:'ready',layer:1},{type:'error'},{type:'applied',requestId:3,layer:2}]);
+});
+test('a device that stays on another layer is reported with its request ID',async t=>{
+ const b=bridge(t,{focus:()=>({ok:true})});await run(b.kit,b.parent);await settle();
+ b.focus(3);await settle();
+ assert.deepEqual(b.messages,[{type:'ready',layer:1},{type:'error',requestId:3}]);assert.deepEqual(b.exits,[1]);
+});
+for (const layer of [0,1.5,'1',undefined]) {
+ test(`device layer ${JSON.stringify(layer)} is never reported as ready`,async t=>{
+  const b=bridge(t,{status:()=>({ok:true,value:{selectedLayerIndex:layer}})});await run(b.kit,b.parent);await settle();
+  assert.deepEqual(b.messages,[{type:'error'}]);assert.deepEqual(b.exits,[1]);
+ });
+}
+test('a refused connection is never reported as ready',async t=>{
+ const b=bridge(t,{connect:()=>false});await run(b.kit,b.parent);await settle();
+ assert.deepEqual(b.messages,[{type:'error'}]);assert.deepEqual(b.exits,[1]);
+});
+test('only the supported device type is opened',async t=>{
+ const other={deviceType:'other'},supported={deviceType:'creator_micro_v2'};
+ const mixed=bridge(t,{devices:[other,supported]}),wrong=bridge(t,{devices:[other]});
+ await run(mixed.kit,mixed.parent);await run(wrong.kit,wrong.parent);await settle();
+ assert.equal(mixed.device,supported);assert.equal(wrong.count('connect'),0);
+});
+test('a request right after a failed search does not search again',async t=>{
+ const b=bridge(t,{devices:[]});await run(b.kit,b.parent);await settle();
+ b.focus(3);await settle();
+ assert.equal(b.count('find'),1);assert.deepEqual(b.messages,[{type:'error'},{type:'error',requestId:3}]);
+});
+test('a connection event during connect does not end the child',async t=>{
+ const b=bridge(t,{connect:state=>{state.event({type:1});return true;}});await run(b.kit,b.parent);await settle();
+ assert.deepEqual(b.messages,[{type:'ready',layer:1}]);assert.deepEqual(b.exits,[]);
+});
+test('finished operations do not trip the deadline later',async t=>{
+ const b=bridge(t);await run(b.kit,b.parent,{operationTimeoutMs:20});await settle();
+ b.focus(3);await new Promise(resolve=>setTimeout(resolve,80));
+ assert.deepEqual(b.exits,[]);assert.deepEqual(b.messages,[{type:'ready',layer:1},{type:'applied',requestId:3,layer:2}]);
+});
+test('cleanup after a disconnect event is bounded',async t=>{
+ const b=bridge(t,{disconnect:stalled});await run(b.kit,b.parent,{operationTimeoutMs:20});await settle();
+ b.event({type:1});await new Promise(resolve=>setTimeout(resolve,80));
+ assert.deepEqual(b.exits,[1]);
+});
+test('a slow device gets a bounded queue and one waiting poll',async t=>{
+ t.mock.timers.enable({apis:['setInterval']});
+ let release;const wait=new Promise(resolve=>{release=resolve;});
+ const b=bridge(t,{status:async state=>{await wait;return {ok:true,value:{selectedLayerIndex:state.layer}};}});
+ await run(b.kit,b.parent);await settle();
+ // Eight waiting polls would leave no room for a request.
+ t.mock.timers.tick(750*10);
+ for(let requestId=1;requestId<=9;requestId++)b.focus(requestId);
+ await settle();
+ assert.deepEqual(b.messages,[{type:'error'},{type:'error'}]);
+ release();await settle(60);
+ assert.deepEqual(b.messages.filter(message=>message.type==='applied').map(message=>message.requestId),[1,2,3,4,5,6,7]);
+});
+for (const signal of ['SIGTERM','SIGINT']) {
+ test(`${signal} disconnects the device and exits cleanly`,async t=>{
+  const b=bridge(t);await run(b.kit,b.parent);await settle();
+  b.parent.emit(signal);await settle();
+  assert.equal(b.count('disconnect'),1);assert.deepEqual(b.exits,[0]);
+ });
+}
+test('a stalled operation cannot delay a stop for more than two seconds',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const b=bridge(t,{status:stalled});await run(b.kit,b.parent);await settle();
+ b.parent.stdin.end();await settle();
+ t.mock.timers.tick(1999);assert.deepEqual(b.exits,[]);
+ t.mock.timers.tick(1);assert.deepEqual(b.exits,[0]);
+});

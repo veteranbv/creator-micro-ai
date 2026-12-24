@@ -19,7 +19,8 @@ for(const initial of ['{broken', null]) test('restore repairs '+(initial===null?
     async writeFileChunkedFromStr(name,value){writes++;data=value;return {ok:true};}
    }};
   const backupBase=path.join(dir,'recovery');
-  await configure('--restore',backup,kit,{backupBase,log:()=>{}});
+  const result=await configure('--restore',backup,kit,{backupBase,log:()=>{}});
+  assert.equal(result.matches,false,'a restored keymap is not the shipped profile');
   assert.equal(writes,1);assert.equal(disconnects,1);assert.deepEqual(JSON.parse(data),good);
   if(initial!==null){
    const saved=path.join(backupBase,fs.readdirSync(backupBase)[0],'keymap.before.json');
@@ -88,4 +89,31 @@ for(const failReadback of [false,true]) test('apply reports recovery before writ
   else assert.equal((await operation).matches,true);
   assert.equal(disconnects,1);assert.ok(backupPath);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+// Every refusal below must happen before the device is written.
+const profile={version:1,profiles:[],macros:[]};
+const supported={deviceType:'creator_micro_v2'};
+for(const [name,{command='--apply',saved,devices=[supported],connects=true,current=profile},code,opened] of [
+ ['an unknown command',{command:'--erase'},/USE_CHECK_APPLY_OR_RESTORE/,0],
+ ['a restore without a recovery copy',{command:'--restore'},/BACKUP_PATH_REQUIRED/,0],
+ ['no device',{devices:[]},/EXACTLY_ONE_DEVICE_REQUIRED/,0],
+ ['two devices',{devices:[supported,supported]},/EXACTLY_ONE_DEVICE_REQUIRED/,0],
+ ['another device type',{devices:[{deviceType:'other'}]},/EXACTLY_ONE_DEVICE_REQUIRED/,0],
+ ['a refused connection',{connects:false},/CONNECT_FAILED/,1],
+ ['a recovery copy of another version',{command:'--restore',saved:{...profile,version:2}},/UNSUPPORTED_BACKUP/,1],
+ ['a recovery copy without profiles',{command:'--restore',saved:{version:1,macros:[]}},/INVALID_BACKUP/,1],
+ ['a recovery copy without macros',{command:'--restore',saved:{version:1,profiles:[]}},/INVALID_BACKUP/,1],
+ ['a device keymap of another version',{current:{...profile,version:2}},/UNSUPPORTED_KEYMAP_VERSION/,1],
+ ['a device keymap without profiles',{current:{version:1,macros:[]}},/INVALID_PROFILES/,1],
+]) test(name+' is refused before writing',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'profile-test-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const copy=saved&&path.join(dir,'saved.json');if(saved)fs.writeFileSync(copy,JSON.stringify(saved));
+ let connections=0,writes=0,data=JSON.stringify(current);
+ const kit={WLDeviceDiscovery:class{findWLDevices(){return devices;}},
+  WLDeviceCommImpl:class{async connect(){connections++;return connects;}async disconnect(){}},
+  WLRPCApi:class{async readFileChunked(){return data;}async writeFileChunkedFromStr(file,value){writes++;data=value;return {ok:true};}}};
+ await assert.rejects(configure(command,copy,kit,{backupBase:path.join(dir,'recovery'),log:()=>{}}),code);
+ assert.equal(writes,0);assert.equal(connections,opened);
 });
