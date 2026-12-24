@@ -18,10 +18,14 @@ SECRET_PATTERNS = [
 ]
 RUNTIME_BANNED = [
     "CGEvent.tapCreate", "NSEvent.addGlobalMonitor", "NSEvent.addLocalMonitor",
-    "NSPasteboard", "AXURL", "URLSession", "NWConnection", "Logger(",
-    "console.log", "console.error", "error.message", "error.stack", "createServer(",
-    "readline", "kAXSelectedTextAttribute",
+    "NSPasteboard", "AXURL", "URLSession", "NWConnection", "NWListener", "import Network", "CFSocket",
+    "Logger(", "os_log", "FileHandle.standard", "console.", "process.stderr", "appendFile",
+    "error.message", "error.stack", "createServer(", "WebSocket", "readline", "kAXSelectedTextAttribute",
 ]
+RUNTIME_CALLS = {
+    ".swift": r"\b(print|debugPrint|dump|fputs|NSLog|syslog|socket)\s*\(",
+    ".js": r"""\bfetch\s*\(|\brequire\s*\(\s*['"`](node:)?(net|tls|http|https|http2|dgram)['"`]""",
+}
 
 def findings(path, data):
     issues = []
@@ -30,12 +34,14 @@ def findings(path, data):
         issues.append("archive artifact must not be published")
     if any(re.search(pattern, data) for pattern in SECRET_PATTERNS):
         issues.append("possible credential or personal absolute path")
-    if path.parts[0] == "helper":
+    # The app bundles both directories. device/ also runs in a terminal, where it
+    # may print its own fixed messages.
+    if path.parts[0] in {"helper", "device"}:
         text = data.decode("utf-8", errors="replace")
-        if any(token in text for token in RUNTIME_BANNED):
+        if path.parts[0] == "helper" and any(token in text for token in RUNTIME_BANNED):
             issues.append("forbidden runtime capture, logging or network API")
-        if path.suffix == ".swift" and re.search(r"\b(print|fputs|NSLog)\s*\(", text):
-            issues.append("runtime logging is disabled by policy")
+        if path.suffix in RUNTIME_CALLS and re.search(RUNTIME_CALLS[path.suffix], text):
+            issues.append("runtime logging and network calls are disabled by policy")
     if any(part.lower() in LOCAL_DIRECTORIES or part.lower().startswith(".env") or "backup" in part.lower() for part in path.parts) or path.name.lower() == ".ds_store" or path.suffix.lower() in {".pyc", ".log", ".har", ".trace", ".pem", ".p12", ".pfx", ".p8", ".key", ".keychain", ".keychain-db", ".mobileprovision"}:
         issues.append("private local artifact must not be published")
     return issues

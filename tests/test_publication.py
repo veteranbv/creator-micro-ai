@@ -160,6 +160,45 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(content_findings("asset.bin", b"\xff"))
         self.assertFalse(content_findings("commit-object", "Caf\u00e9".encode(), require_utf8=True))
 
+    def test_a_stray_byte_cannot_skip_the_review_of_a_text_file(self):
+        private = b"Ask " + b"someone@private-project" + b".com\n"
+        for name in ("docs/notes.md", "helper/Sources/x.swift", "scripts/install.py", "device/keymap.json", "docs/x.HTML", "LICENSE", ".gitignore"):
+            with self.subTest(name=name):
+                self.assertTrue(content_findings(name, private))
+                self.assertIn("text must be valid UTF-8 for publication review", content_findings(name, private + b"\xe9"))
+                self.assertIn("text must be valid UTF-8 for publication review", content_findings(name, private.decode().encode("utf-16")))
+        for name in ("docs/assets/demo.mp4", "asset.bin", "tag-blob"):
+            self.assertFalse(content_findings(name, b"\xff"))
+
+    def test_runtime_code_cannot_log_or_use_the_network(self):
+        for name, lines in {
+            "helper/Sources/x.swift": (
+                "import Network", "let l = try NWListener(using: .tcp)", "let c = NWConnection(to: e, using: .tcp)",
+                "CFSocketCreate(nil, 0, 0, 0, 0, nil, nil)", "let s = socket(AF_INET, SOCK_STREAM, 0)", 'os_log("typed %@", text)',
+                "debugPrint(text)", "dump(text)", "print(text)", "syslog(LOG_INFO, text)", "FileHandle.standardError.write(data)",
+                "FileHandle.standardOutput.write(data)",
+            ),
+            "helper/Resources/x.js": (
+                "require('node:net').connect(1)", 'require("http").get(url)', "require('node:https')", "require('dgram')", "require('node:tls')",
+                "await fetch(url)", "new WebSocket(url)", "console.warn(line)", "console.debug(line)", "process.stderr.write(line)",
+                "fs.appendFileSync('log', line)",
+            ),
+            "device/x.js": ("require('node:net')", "fetch(url)"),
+        }.items():
+            for line in lines:
+                with self.subTest(name=name, line=line):
+                    self.assertTrue(privacy_check.findings(pathlib.Path(name), line.encode()))
+        for name, line in (
+            ("helper/Sources/x.swift", "task.standardError = FileHandle.nullDevice"),
+            ("helper/Sources/x.swift", "let blueprint = footprint(of: view)"),
+            ("helper/Resources/x.js", "io.stdout.write(message)"),
+            ("device/x.js", "console.error('Device operation failed.')"),
+            ("scripts/install.py", "print(value)"),
+            ("tests/x.swift", 'print("PASS")'),
+        ):
+            with self.subTest(name=name, line=line):
+                self.assertFalse(privacy_check.findings(pathlib.Path(name), line.encode()))
+
     def test_repeated_backslashes_preserve_private_url_authorities(self):
         for scheme in (b"ssh:", b"custom:", b"https:", b""):
             for count in (2, 3, 4, 8):

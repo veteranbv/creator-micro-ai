@@ -58,6 +58,7 @@ SOURCE_REFERENCES = {
     "com.apple.preference.security",
 }
 SOURCE_EXTENSIONS = {".py", ".js", ".swift", ".yml", ".yaml"}
+TEXT_EXTENSIONS = SOURCE_EXTENSIONS | {".css", ".html", ".json", ".md", ".plist", ".sh", ".svg", ".txt", ".vtt"}
 PYTHON_MEMBERS = {"release.run", "download.name", "self.fail"}
 SWIFT_MEMBERS = {"children.map"}
 PATH_REFERENCES = {"releases.md", "release.py", "source.zip", "submission.zip"}
@@ -220,6 +221,9 @@ def content_findings(name, data, *, path_context=False, require_utf8=False):
     except UnicodeDecodeError:
         if require_utf8:
             issues.append("Git metadata must be valid UTF-8 for publication review")
+        # A file without a suffix, such as LICENSE, is text. A tagged blob has no name to go by.
+        elif (pathlib.Path(name).suffix.lower() or ".txt") in TEXT_EXTENSIONS and name != "tag-blob":
+            issues.append("text must be valid UTF-8 for publication review")
         return issues  # Binary metadata is reviewed separately, not treated as prose.
     member_spans, path_spans, url_pattern_spans = python_reference_spans(name, data)
     member_spans += swift_member_spans(name, data)
