@@ -76,14 +76,24 @@ final class DeviceBridge {
     // The child gives its own cleanup two seconds after SIGTERM. A vendor call that
     // blocks its event loop never sees the signal, so force the exit after that.
     private static let killDelay: TimeInterval = 3
+    // The child's own five-second deadline cannot run while a vendor call blocks its
+    // event loop, so also watch from here. A child owes a message after launch, after
+    // an error and after each request. A ready child with no request may stay quiet.
+    // Twelve seconds covers one status poll plus the request behind it.
+    private var overdueWork: DispatchWorkItem?
+    private let replyTimeout: TimeInterval
+    private let launchTimeout: TimeInterval
     private let makeProcess: () -> Process?
     private let uptime: () -> TimeInterval
     private var shouldStop: Bool { permanentlyStopped || pausedForSetup || pausedForSleep }
 
     init(makeProcess: @escaping () -> Process? = DeviceBridge.makeVendorProcess,
-         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+         replyTimeout: TimeInterval = 12, launchTimeout: TimeInterval = 30) {
         self.makeProcess = makeProcess
         self.uptime = now
+        self.replyTimeout = replyTimeout
+        self.launchTimeout = launchTimeout
     }
 
     static func makeVendorProcess() -> Process? {
@@ -150,6 +160,7 @@ final class DeviceBridge {
             // Foundation may already have closed them while launching the child.
             try? incoming.fileHandleForReading.close()
             try? outgoing.fileHandleForWriting.close()
+            expectMessage(within: launchTimeout)
         }
         catch {
             if task.isRunning { task.terminate() }
@@ -157,6 +168,18 @@ final class DeviceBridge {
             process = nil
             failed(.launchFailed)
         }
+    }
+
+    private func expectMessage(within timeout: TimeInterval) {
+        messageReceived()
+        let work = DispatchWorkItem { [weak self] in self?.terminateCurrent() }
+        overdueWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: work)
+    }
+
+    private func messageReceived() {
+        overdueWork?.cancel()
+        overdueWork = nil
     }
 
     private func cancelRetry() {
@@ -189,8 +212,11 @@ final class DeviceBridge {
         let payload: [String: Any] = ["type": "focus", "token": mode.processToken, "requestId": requestID]
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
         data.append(0x0A)
-        do { try input.write(contentsOf: data); return requestID }
+        do { try input.write(contentsOf: data) }
         catch { terminateCurrent(); return nil }
+        // A later request must not give a silent child more time.
+        if overdueWork == nil { expectMessage(within: replyTimeout) }
+        return requestID
     }
 
     private func consume(_ data: Data) {
@@ -203,6 +229,12 @@ final class DeviceBridge {
                   ["ready", "layer", "applied", "error"].contains(message.type),
                   message.layer == nil || WorkspaceLayers.validRange.contains(message.layer!) else { continue }
             if message.type == "ready", message.layer != nil, readyAt == nil { readyAt = uptime() }
+            switch message.type {
+            case "ready": messageReceived()
+            case "applied" where message.requestId == requestID: messageReceived()
+            case "applied", "error": expectMessage(within: replyTimeout)
+            default: break
+            }
             onMessage?(message)
         }
         if buffer.count > 4096 { buffer.removeAll(); terminateCurrent() }

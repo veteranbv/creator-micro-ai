@@ -73,8 +73,67 @@ enum DeviceBridgeTests {
         precondition(!healthy.isRunning && -began.timeIntervalSinceNow < 2, "A healthy child must not delay quit")
     }
 
+    // Runs the script, then keeps running without another word.
+    static func silentFixture(_ script: String) -> Process {
+        let child = fixture()
+        child.arguments = ["-c", "trap '' TERM; \(script); while :; do /bin/sleep 0.2; done"]
+        return child
+    }
+
+    static func settle(_ seconds: TimeInterval) {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { CFRunLoopRunInMode(.defaultMode, 0.01, true) }
+    }
+
+    static func silentChildTests() {
+        let ready = "printf '%s\\n' '{\"type\":\"ready\",\"layer\":1}'"
+        let applied = "read -r line; printf '%s\\n' '{\"type\":\"applied\",\"requestId\":1,\"layer\":1}'"
+        let error = "printf '%s\\n' '{\"type\":\"error\"}'"
+        var silent: [Process] = []
+        func watched(_ script: String) -> (DeviceBridge, () -> [String], () -> Int) {
+            var seen: [String] = [], failures = 0
+            let bridge = DeviceBridge(makeProcess: {
+                let child = silentFixture(script)
+                silent.append(child)
+                return child
+            }, replyTimeout: 3, launchTimeout: 2)
+            bridge.onMessage = { seen.append($0.type) }
+            bridge.onFailure = { precondition($0 == .crashed); failures += 1 }
+            bridge.start()
+            return (bridge, { seen }, { failures })
+        }
+
+        // Every case waits on real timers, so run them side by side.
+        let unanswered = watched(ready), launching = watched(":"), stuck = watched(error)
+        let answered = watched("\(ready); \(applied)"), idle = watched(ready)
+        let chatty = watched("while :; do \(error); /bin/sleep 0.3; done")
+        let partial = watched("\(ready); \(applied)")
+        let children = silent
+        until("Ready before the first request") {
+            [unanswered, answered, idle, partial].allSatisfy { $0.1() == ["ready"] }
+        }
+        precondition(unanswered.0.focus(.codex) != nil && answered.0.focus(.codex) == 1)
+        precondition(partial.0.focus(.codex) == 1 && partial.0.focus(.claude) == 2)
+        settle(2.5)
+        precondition(unanswered.0.focus(.claude) != nil)
+        let asked = Date()
+        until("Kill a child that never answers a request") { unanswered.2() == 1 }
+        precondition(-asked.timeIntervalSinceNow < 4.75, "A later request must not extend the deadline")
+        until("Kill a child that never reports after launch") { launching.2() >= 1 }
+        until("Kill a child that goes silent after an error") { stuck.2() == 1 }
+        until("Kill a child that answers only the first of two requests") { partial.2() == 1 }
+        for index in [0, 1, 2, 6] { precondition(killed(children[index])) }
+        until("Replace the silent child") { unanswered.1().filter { $0 == "ready" }.count == 2 }
+        precondition(answered.1() == ["ready", "applied"] && answered.2() == 0, "An answered request ends the wait")
+        precondition(idle.1() == ["ready"] && idle.2() == 0, "A ready child may stay quiet")
+        precondition(chatty.2() == 0, "A child that keeps reporting errors is still trying")
+        for bridge in [unanswered, launching, stuck, answered, idle, chatty, partial] { bridge.0.stop() }
+        until("Every silent child stopped") { silent.allSatisfy { !$0.isRunning } }
+    }
+
     static func main() {
         blockedChildTests()
+        silentChildTests()
         // The production class talks to a real child over pipes. No vendor code,
         // permission requests, keyboard events or device connections are used.
         var children: [Process] = [], failures: [HelperHealth.BridgeFailure] = []
