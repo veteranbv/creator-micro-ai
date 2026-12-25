@@ -6,7 +6,7 @@ const os=require('node:os');
 const path=require('node:path');
 const {configure}=require('../device/configure');
 
-for(const initial of ['{broken', null]) test('restore repairs '+(initial===null?'unreadable':'malformed')+' current data',async()=>{
+for(const [kind,initial] of [['malformed','{broken'],['unsupported','{"version":2}'],['unreadable',null]]) test('restore repairs '+kind+' current data',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'profile-test-'));
  try {
   const good={version:1,profiles:[],macros:[]};
@@ -19,7 +19,7 @@ for(const initial of ['{broken', null]) test('restore repairs '+(initial===null?
     async writeFileChunkedFromStr(name,value){writes++;data=value;return {ok:true};}
    }};
   const backupBase=path.join(dir,'recovery');
-  const result=await configure('--restore',backup,kit,{backupBase,log:()=>{}});
+  const result=await configure('--restore',backup,kit,{backupBase,log:()=>{},onBackup:()=>{throw Error('no restore would accept this copy');}});
   assert.equal(result.matches,false,'a restored keymap is not the shipped profile');
   assert.equal(writes,1);assert.equal(disconnects,1);assert.deepEqual(JSON.parse(data),good);
   if(initial!==null){
@@ -103,6 +103,38 @@ test('a connection that fails to close keeps the verified result and the first e
  assert.equal((await configure('--apply',undefined,kit,options)).matches,true);
  data=JSON.stringify({version:1,profiles:[],macros:[]});stuck=true;
  await assert.rejects(configure('--apply',undefined,kit,options),/READBACK_MISMATCH/);
+});
+
+test('after a failure the reported recovery copy still leads back',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'profile-test-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const own=JSON.stringify({version:1,profiles:[{name:'own'}],macros:[]});
+ let device,arrives,readable,messages,reported;
+ const kit={WLDeviceDiscovery:class{findWLDevices(){return [{deviceType:'creator_micro_v2'}];}},
+  WLDeviceCommImpl:class{async connect(){readable=true;return true;}async disconnect(){}},
+  WLRPCApi:class{async readFileChunked(){if(!readable)throw Error('GONE');return device;}
+   async writeFileChunkedFromStr(name,value){device=value.slice(0,value.length*arrives);readable=arrives===2;return {ok:true};}}};
+ // How much of a write arrives: half of it, all of it without a readback, or all of it with one.
+ const run=(command,file,share)=>{arrives=share;messages=[];reported=[];
+  return configure(command,file,kit,{backupBase:path.join(dir,'backups'),log:line=>messages.push(line),onBackup:copy=>reported.push(copy)});};
+ for(const left of [.5,1]){
+  device=own;
+  await assert.rejects(run('--apply',undefined,left));
+  const [copy]=reported;
+  assert.equal(fs.readFileSync(copy,'utf8'),own);assert.equal(messages[0],'Recovery copy: '+copy);
+  if(left===1){
+   assert.equal((await run('--apply',undefined,2)).matches,true);
+   assert.deepEqual(reported,[],'the kit profile that a failed attempt left is no way back');
+   assert.match(messages[0],/^Saved what the device held: /);
+  }
+  const held=device;
+  await run('--restore',copy,2);
+  const [label,saved]=messages[0].split(': ');
+  assert.equal(device,own);
+  assert.equal(label,'Saved what the device held');assert.match(messages[1],/repeat it with the same recovery copy/);
+  assert.equal(fs.readFileSync(saved,'utf8'),held,'everything the device held is saved, complete or not');
+  assert.deepEqual(reported,left===1?[saved]:[],'only a complete keymap can undo a restore');
+ }
 });
 
 // Every refusal below must happen before the device is written.

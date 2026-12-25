@@ -35,7 +35,7 @@ enum SetupWindowPreview {
     static func main() {
         if CommandLine.arguments.dropFirst().first == "--lifecycle" { checkLifecycle(); return }
         let render = CommandLine.arguments.dropFirst().first == "--render"
-        if render { checkInstalledApps(); renderScreens(); return }
+        if render { checkInstalledApps(); checkRecovery(); renderScreens(); return }
         guard let step = Int(CommandLine.arguments.dropFirst().first ?? "0"), (0...6).contains(step) else { return }
         let suite = "community.creatormicroai.setup-fixture-preferences"
         let defaults = preferences(suite)
@@ -137,6 +137,33 @@ enum SetupWindowPreview {
         remove("Claude.app")
         require(shows(inputNeeded) && !shows("✓ Claude detected"), "Removed apps must need attention again")
         print("Setup notices updated, replaced and removed apps. Synthetic app folders only.")
+    }
+
+    // After a failed attempt the device holds something else than its owner's profile.
+    static func checkRecovery() {
+        let suite = "community.creatormicroai.setup-fixture-preferences"
+        let defaults = preferences(suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = SetupWindow(health: { HelperHealth() }, pauseBridge: { $0(false) }, resumeBridge: {}, defaults: defaults)
+        let backups = SetupDeviceOperation.backups
+        let own = backups.appendingPathComponent("device-own/keymap.before.json")
+        let left = backups.appendingPathComponent("device-left/keymap.before.json")
+        func finish(_ succeeded: Bool, saved: URL?, restoring chosen: URL? = nil) {
+            controller.noteRecovery(.init(matches: false, backup: saved, succeeded: succeeded), restoring: chosen)
+        }
+        func starts(at folder: URL, _ message: String) {
+            require(controller.restorePanel().directoryURL?.standardizedFileURL.path == folder.standardizedFileURL.path, message)
+        }
+        starts(at: backups, "Restoring starts where the recovery copies are")
+        finish(false, saved: own)
+        starts(at: own.deletingLastPathComponent(), "A failed apply leads to the copy it made")
+        finish(false, saved: left, restoring: own)
+        starts(at: own.deletingLastPathComponent(), "A failed restore leads to the copy it was restoring")
+        finish(false, saved: nil, restoring: left)
+        starts(at: own.deletingLastPathComponent(), "Without a new copy, the last one stays")
+        finish(true, saved: left, restoring: own)
+        starts(at: left.deletingLastPathComponent(), "A finished restore leads to the copy that undoes it")
+        print("Restoring starts at the recovery copy that leads back. No dialog or device access.")
     }
 
     // Render only this fixture's view, not the screen or other apps.

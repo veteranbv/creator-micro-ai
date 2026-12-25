@@ -46,7 +46,7 @@ The matching control reference is included in the app and opens locally in your 
 
 Saved progress is not proof that the device or permissions still work. Reopening the helper requires a fresh profile check. A changed build also clears physical test confirmations. See [PRIVACY.md](../PRIVACY.md) for the small amount of local setup state retained.
 
-If a profile write fails or times out, it may be incomplete. Keep USB connected, choose **Show recovery copies**, then **Restore a saved profile**. The recovery file stays private. Restart Input after a successful write to refresh cached labels. Never rewrite a working profile solely because permission switches appear enabled but app switching fails.
+If a profile write fails or times out, it may be incomplete. Keep USB connected and choose **Restore a saved profile**. It opens where the recovery copies are. If the restore fails, choose the same file again, not the newest one: a restore first saves what the device holds, which can be incomplete. The recovery file stays private. Restart Input after a successful write to refresh cached labels. Never rewrite a working profile solely because permission switches appear enabled but app switching fails.
 
 ## Command-line profile setup
 
@@ -64,7 +64,7 @@ This reads the device and validates the keymap schema. It does not certify the e
 bash scripts/device.sh --apply
 ```
 
-The tool rereads the file to verify the write. If it fails or times out, do not assume the device was unchanged. Restore the reported recovery copy with `bash scripts/device.sh --restore /absolute/path/to/keymap.before.json`. Restore validates that backup and can replace a damaged or unreadable current keymap. If the current file can be read, it is saved before replacement; otherwise no new recovery copy is possible. Keep backups private. Restart Input after a successful write so its radial labels refresh. If Input later overwrites the profile from stale local state, stop and recheck the on-device configuration.
+The tool rereads the file to verify the write. If it fails or times out, do not assume the device was unchanged. Restore the reported recovery copy with `bash scripts/device.sh --restore /absolute/path/to/keymap.before.json`. Restore validates that backup and can replace a damaged or unreadable current keymap. If the current file can be read, it is saved before replacement; otherwise no new recovery copy is possible. If a restore fails, repeat it with the same file, not with the one it saved. Keep backups private. Restart Input after a successful write so its radial labels refresh. If Input later overwrites the profile from stale local state, stop and recheck the on-device configuration.
 
 ## Build and install the helper
 
