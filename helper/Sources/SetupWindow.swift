@@ -431,7 +431,7 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
         alert.addButton(withTitle: "OK"); alert.beginSheetModal(for: window)
     }
     @objc private func showRecovery() {
-        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Creator Micro AI/backups")
+        let directory = SetupDeviceOperation.backups
         if let recovery { NSWorkspace.shared.activateFileViewerSelecting([recovery]) }
         else if FileManager.default.fileExists(atPath: directory.path) { NSWorkspace.shared.open(directory) }
         else { alert("No recovery copy yet", "A private recovery copy is created before the first profile write. Checking the profile does not change the device or create a backup.") }
@@ -448,11 +448,17 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
             if response == .alertSecondButtonReturn { self?.runProfile("--apply") }
         }
     }
-    @objc private func restoreProfile() {
-        guard !isBusy, let window else { return }
+    func restorePanel() -> NSOpenPanel {
         let panel = NSOpenPanel(); panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
         panel.title = "Choose a saved keymap to restore"
         panel.prompt = "Choose backup"
+        // The copies are in the hidden Library folder, so start there.
+        panel.directoryURL = recovery?.deletingLastPathComponent() ?? SetupDeviceOperation.backups
+        return panel
+    }
+    @objc private func restoreProfile() {
+        guard !isBusy, let window else { return }
+        let panel = restorePanel()
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
             let confirmation = NSAlert()
@@ -463,6 +469,11 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
                 if response == .alertSecondButtonReturn { self.runProfile("--restore", backup: url) }
             }
         }
+    }
+    // A restore first saves what the device holds. If it then fails, the chosen copy is still the one that leads back.
+    func noteRecovery(_ result: SetupDeviceOperation.Result, restoring chosen: URL?) {
+        guard let saved = result.backup else { return }
+        recovery = result.succeeded ? saved : chosen ?? saved
     }
     private func runProfile(_ command: String, backup: URL? = nil) {
         refresh()
@@ -480,7 +491,7 @@ final class SetupWindow: NSWindowController, NSWindowDelegate {
             self.state.connected = false
             self.operation.run(command: command, backup: backup) { [weak self] result in
                 guard let self else { return }
-                self.recovery = result.backup ?? self.recovery
+                self.noteRecovery(result, restoring: backup)
                 self.state.busy = false
                 self.state.profileMatches = result.matches
                 if result.succeeded {

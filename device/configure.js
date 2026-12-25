@@ -20,31 +20,34 @@ async function configure(command, restorePath, kit, options = {}) {
     const after = JSON.parse(fs.readFileSync(command === '--restore' ? restorePath : path.join(__dirname, 'keymap.json'), 'utf8'));
     assert.equal(after.version, 1, 'UNSUPPORTED_BACKUP');
     assert.ok(Array.isArray(after.profiles) && Array.isArray(after.macros), 'INVALID_BACKUP');
-    let before;
+    let before, current;
     try {
       before = await read();
-      if (command !== '--restore') {
-        const current = JSON.parse(before);
-        assert.equal(current.version, 1, 'UNSUPPORTED_KEYMAP_VERSION');
-        assert.ok(Array.isArray(current.profiles), 'INVALID_PROFILES');
-        assert.ok(Array.isArray(current.macros), 'INVALID_MACROS');
-      }
+      const keymap = JSON.parse(before);
+      assert.equal(keymap.version, 1, 'UNSUPPORTED_KEYMAP_VERSION');
+      assert.ok(Array.isArray(keymap.profiles), 'INVALID_PROFILES');
+      assert.ok(Array.isArray(keymap.macros), 'INVALID_MACROS');
+      current = keymap;
     } catch (error) {
       if (command !== '--restore') throw error;
     }
+    const matches = isDeepStrictEqual(current, after);
     if (command === '--check') {
       log('Compatible keymap schema detected. No changes made. Applying replaces all device profiles and macros.');
       log('Firmware and Input compatibility still require the documented physical tests.');
-      return { matches: isDeepStrictEqual(JSON.parse(before), after) };
+      return { matches };
     }
     if (before !== undefined) {
       const base = options.backupBase || path.join(os.homedir(), 'Library', 'Application Support', 'Creator Micro AI', 'backups');
       fs.mkdirSync(base, { recursive: true, mode: 0o700 });
       const backup = fs.mkdtempSync(path.join(base, 'device-'));
       fs.chmodSync(backup, 0o700);
-      fs.writeFileSync(path.join(backup, 'keymap.before.json'), before, { flag: 'wx', mode: 0o600 });
-      options.onBackup?.(path.join(backup, 'keymap.before.json'));
-      log(`Recovery copy: ${path.join(backup, 'keymap.before.json')}`);
+      const file = path.join(backup, 'keymap.before.json');
+      fs.writeFileSync(file, before, { flag: 'wx', mode: 0o600 });
+      // A failed attempt can leave half a keymap, or this same one. Neither leads back.
+      if (current && !matches) options.onBackup?.(file);
+      log(`${command === '--apply' && !matches ? 'Recovery copy' : 'Saved what the device held'}: ${file}`);
+      if (command === '--restore') log('If this restore fails, repeat it with the same recovery copy.');
     } else {
       log('The current keymap could not be read. Restoring the validated backup without a new recovery copy.');
     }
@@ -73,7 +76,7 @@ if (require.main === module) {
     if (setup) emit({ type: 'complete', matches: result.matches });
   }).catch(() => {
     if (setup) emit({ type: 'failed' });
-    else console.error('Device operation failed. No raw device data was logged. If a write was attempted, use the recovery copy reported above.');
+    else console.error('Device operation failed. No raw device data was logged. If a write was attempted, restore your recovery copy.');
     process.exitCode = 1;
   }).finally(() => clearTimeout(deadline));
 }

@@ -4,6 +4,8 @@ import Foundation
 // Uses the same backup/readback configurator as the command-line setup.
 // Output is a bounded private protocol, never displayed as vendor diagnostics.
 final class SetupDeviceOperation {
+    static let backups = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Creator Micro AI/backups")
     struct Result { let matches: Bool; let backup: URL?; let succeeded: Bool }
     private var process: Process?
     private var deadline: DispatchWorkItem?
@@ -62,8 +64,7 @@ final class SetupDeviceOperation {
 
     static func decode(_ data: Data, success: Bool) -> Result {
         var matches = false, completions = 0, valid = true, backup: URL?
-        let base = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Creator Micro AI/backups").standardizedFileURL.path + "/"
+        let base = backups.standardizedFileURL.path + "/"
         for line in data.split(separator: 10) {
             guard let event = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else {
                 valid = false; continue
