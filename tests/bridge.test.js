@@ -194,11 +194,23 @@ test('a refused connection is never reported as ready',async t=>{
  const b=bridge(t,{connect:()=>false});await run(b.kit,b.parent);await settle();
  assert.deepEqual(b.messages,[{type:'error'}]);assert.deepEqual(b.exits,[1]);
 });
-test('only the supported device type is opened',async t=>{
- const other={deviceType:'other'},supported={deviceType:'creator_micro_v2'};
- const mixed=bridge(t,{devices:[other,supported]}),wrong=bridge(t,{devices:[other]});
- await run(mixed.kit,mixed.parent);await run(wrong.kit,wrong.parent);await settle();
- assert.equal(mixed.device,supported);assert.equal(wrong.count('connect'),0);
+for (const deviceType of ['creator_micro_v2','creator_micro_v2_base','creator_micro_v2_pro']) {
+ test(`a Creator Micro 2 is opened under the name ${deviceType}`,async t=>{
+  const supported={deviceType};
+  const b=bridge(t,{devices:[{deviceType:'other'},supported]});await run(b.kit,b.parent);await settle();
+  assert.equal(b.device,supported);assert.deepEqual(b.messages,[{type:'ready',layer:1}]);
+ });
+}
+for (const deviceType of ['codex_micro','creator_micro','creator_micro_v3',undefined]) {
+ test(`a device called ${deviceType} is not opened`,async t=>{
+  const b=bridge(t,{devices:[{deviceType}]});await run(b.kit,b.parent);await settle();
+  assert.equal(b.count('connect'),0);assert.deepEqual(b.messages,[{type:'error'}]);
+ });
+}
+test('two Creator Micro 2 with different names are still two devices',async t=>{
+ const b=bridge(t,{devices:[{deviceType:'creator_micro_v2_base'},{deviceType:'creator_micro_v2_pro'}]});
+ await run(b.kit,b.parent);await settle();
+ assert.equal(b.count('connect'),0);
 });
 test('a request right after a failed search does not search again',async t=>{
  const b=bridge(t,{devices:[]});await run(b.kit,b.parent);await settle();

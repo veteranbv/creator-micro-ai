@@ -11,6 +11,12 @@ const layerNumbers = Object.values(modes).map(mode => mode.layer);
 const minLayer = Math.min(...layerNumbers);
 const maxLayer = Math.max(...layerNumbers);
 const KIT_UNAVAILABLE_EXIT_CODE = 2;
+// Newer kits tell the base and pro models apart. Older ones use one name for both.
+const DEVICE_TYPES = Object.freeze(['creator_micro_v2', 'creator_micro_v2_base', 'creator_micro_v2_pro']);
+
+function findDevices(kit) {
+  return new kit.WLDeviceDiscovery().findWLDevices().filter(d => DEVICE_TYPES.includes(d.deviceType));
+}
 
 function unwrap(result) {
   if (result && typeof result.ok === 'boolean') {
@@ -99,7 +105,7 @@ async function run(kit, io = process, { operationTimeoutMs = 5000 } = {}) {
   const connect = async () => {
     if (api) return;
     if (Date.now() < reconnectAfter) throw new Error('RECONNECTING');
-    const devices = new kit.WLDeviceDiscovery().findWLDevices().filter(d => d.deviceType === 'creator_micro_v2');
+    const devices = findDevices(kit);
     if (devices.length !== 1) throw new Error('DEVICE_COUNT');
     nativeConnectionAttempted = true;
     communication = new kit.WLDeviceCommImpl();
@@ -187,4 +193,4 @@ if (require.main === module) {
   } catch { process.exit(KIT_UNAVAILABLE_EXIT_CODE); }
   run(kit).catch(() => process.exit(1));
 }
-module.exports = { modes, minLayer, maxLayer, KIT_UNAVAILABLE_EXIT_CODE, unwrap, commandFrom, frameInput, run };
+module.exports = { modes, minLayer, maxLayer, KIT_UNAVAILABLE_EXIT_CODE, findDevices, unwrap, commandFrom, frameInput, run };
