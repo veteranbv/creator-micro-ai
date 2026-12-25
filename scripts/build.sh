@@ -48,7 +48,7 @@ fi
 # The configurator keeps the same reviewed relative import in source and bundles.
 /bin/cp "$root/helper/Resources/worklouder_device_bridge.js" "$app/Contents/Resources/helper/Resources/"
 /bin/cp "$root/docs/layout.html" "$app/Contents/Resources/reference/"
-/bin/cp "$root/docs/assets/keycaps.svg" "$root/docs/assets/creator-micro-device.png" "$app/Contents/Resources/reference/assets/"
+/bin/cp "$root/docs/assets/creator-micro-device.png" "$app/Contents/Resources/reference/assets/"
 /bin/cp "$root/assets/AppIcon.icns" "$app/Contents/Resources/"
 /bin/cp "$root/LICENSE" "$root/NOTICE.md" "$app/Contents/Resources/"
 /usr/bin/codesign --force --sign - "$app"
