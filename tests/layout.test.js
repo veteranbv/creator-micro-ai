@@ -50,7 +50,10 @@ test('the illustrated caps and action view share all fifteen grid positions',()=
   assert.equal(cap.className,action.className);
   assert.equal(cap.textContent,'');
   if(['newline','dictate'].includes(cap.dataset.action))assert.equal(cap.innerHTML,undefined);
-  else assert.ok(cap.innerHTML.includes(`assets/keycaps.svg#${cap.dataset.action}`));
+  else{
+   assert.ok(cap.innerHTML.includes(`<use href="#${cap.dataset.action}">`));
+   assert.equal(html.split(`<symbol id="${cap.dataset.action}"`).length,2);
+  }
   cap.events.click();
   assert.ok(cap.selected&&action.selected);
   assert.equal(ids.actions.children.filter(button=>button.selected).length,1);
@@ -58,6 +61,15 @@ test('the illustrated caps and action view share all fifteen grid positions',()=
   action.events.focus();
   assert.ok(cap.selected&&action.selected);
  }
+});
+
+test('the reference works as a local file inside the app',()=>{
+ // Browsers do not let a local page read a second local file, except for pictures.
+ assert.doesNotMatch(html,/<use href="[^#]|<link|<script [^>]*(?:src|type)=|<iframe|<object|<embed|@import|url\(|fetch\(/i);
+ const build=fs.readFileSync(path.join(root,'scripts/build.sh'),'utf8');
+ const pictures=[...html.matchAll(/<img src="([^"]+)"/g)].map(match=>match[1]);
+ assert.ok(pictures.length>0);
+ for(const picture of pictures)assert.ok(build.includes(`"$root/docs/${picture}"`),picture);
 });
 
 test('layer changes preserve the illustrated controls and matching actions',()=>{

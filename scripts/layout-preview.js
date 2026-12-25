@@ -7,7 +7,7 @@ const root=path.join(__dirname,'..');
 const page=fs.readFileSync(path.join(root,'docs/layout.html'),'utf8');
 const definition=page.match(/const controls=(\[[\s\S]*?\n\]);/)[1];
 const controls=vm.runInNewContext(definition);
-const symbols=fs.readFileSync(path.join(root,'docs/assets/keycaps.svg'),'utf8').match(/<defs>([\s\S]*?)<\/defs>/)[1];
+const symbols=page.match(/<defs>([\s\S]*?)<\/defs>/)[1];
 const wrap={dial:['Navigate','/ Search'],new:['New chat'],escape:['Escape'],joystick:['8-way','joystick'],context:['Context @'],backspace:['Backspace'],undo:['Undo'],model:['Choose','model'],copy:['Copy','response'],approve:['Allow once'],deny:['Deny'],newline:['⇧ ↵'],layer:['Layers'],dictate:['Dictate'],submit:['Submit']};
 for(const [id,,title] of controls){
  if(!wrap[id]||wrap[id].join(' ')!==title)throw new Error('Preview label does not match its control title.');
