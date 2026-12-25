@@ -137,6 +137,14 @@ test('after a failure the reported recovery copy still leads back',async t=>{
  }
 });
 
+for(const deviceType of ['creator_micro_v2_base','creator_micro_v2_pro'])
+test('the profile check opens a device that the kit calls '+deviceType,async()=>{
+ const kit={WLDeviceDiscovery:class{findWLDevices(){return [{deviceType}];}},
+  WLDeviceCommImpl:class{async connect(){return true;}async disconnect(){}},
+  WLRPCApi:class{async readFileChunked(){return JSON.stringify({version:1,profiles:[],macros:[]});}}};
+ assert.deepEqual(await configure('--check',undefined,kit,{log:()=>{}}),{matches:false});
+});
+
 // Every refusal below must happen before the device is written.
 const profile={version:1,profiles:[],macros:[]};
 const supported={deviceType:'creator_micro_v2'};

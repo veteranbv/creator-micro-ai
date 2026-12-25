@@ -4,13 +4,13 @@ const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { isDeepStrictEqual } = require('node:util');
-const { unwrap } = require('../helper/Resources/worklouder_device_bridge');
+const { findDevices, unwrap } = require('../helper/Resources/worklouder_device_bridge');
 
 async function configure(command, restorePath, kit, options = {}) {
   const log = options.log || console.log;
   if (!['--check', '--apply', '--restore'].includes(command)) throw new Error('USE_CHECK_APPLY_OR_RESTORE');
   if (command === '--restore' && !restorePath) throw new Error('BACKUP_PATH_REQUIRED');
-  const devices = new kit.WLDeviceDiscovery().findWLDevices().filter(d => d.deviceType === 'creator_micro_v2');
+  const devices = findDevices(kit);
   assert.equal(devices.length, 1, 'EXACTLY_ONE_DEVICE_REQUIRED');
   const comm = new kit.WLDeviceCommImpl();
   try {
