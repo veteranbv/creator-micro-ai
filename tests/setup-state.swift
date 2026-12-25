@@ -2,7 +2,42 @@ import Foundation
 
 @main
 enum SetupTests {
+    // Runs the operation with a shell script in place of the vendor process.
+    static func run(_ script: String, within limit: TimeInterval = 6) -> (result: SetupDeviceOperation.Result, child: Process) {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sh")
+        child.arguments = ["-c", script]
+        child.environment = [:]
+        var result: SetupDeviceOperation.Result?
+        let start = SetupDeviceOperation(makeProcess: { _, _ in child }).run
+        start("--apply", nil) { result = $0 }
+        let deadline = Date().addingTimeInterval(limit)
+        while result == nil, Date() < deadline { CFRunLoopRunInMode(.defaultMode, 0.01, true) }
+        if child.isRunning { kill(child.processIdentifier, SIGKILL) }
+        guard let result else { preconditionFailure("No result in time: \(script)") }
+        return (result, child)
+    }
+
+    static func operationTests() {
+        let complete = "printf '%s\\n' '{\"type\":\"complete\",\"matches\":true}'"
+        let failed = "printf '%s\\n' '{\"type\":\"failed\"}'"
+        let stuck = "trap '' TERM; while :; do /bin/sleep 0.2; done"
+        let ended = run(complete)
+        precondition(ended.result.succeeded && ended.result.matches)
+        let open = run("\(complete); \(stuck)")
+        precondition(open.result.succeeded && open.result.matches, "A process that cannot end does not change a verified result")
+        precondition(!open.child.isRunning, "The stuck process must not keep the device")
+        precondition(run("\(complete); exit 1").result.succeeded, "A crash after the result does not change it")
+        precondition(!run("\(failed); \(stuck)").result.succeeded)
+        precondition(!run("exit 0").result.succeeded, "No result is a failure")
+        // One message can arrive in pieces, and a cut one is not a result.
+        precondition(run("printf '{\"type\":\"comp'; /bin/sleep 0.2; printf '%s\\n' 'lete\",\"matches\":true}'; \(stuck)").result.succeeded)
+        precondition(!run("printf '{\"type\":\"complete\"'").result.succeeded)
+        precondition(!run("/usr/bin/yes x").result.succeeded, "Endless output is stopped")
+    }
+
     static func main() {
+        operationTests()
         let home = URL(fileURLWithPath: "/tmp/setup-fixture-home")
         precondition(SetupState.isInstalled(at: home.appendingPathComponent("Applications/Creator Micro AI.app"), home: home))
         precondition(SetupState.isInstalled(at: URL(fileURLWithPath: "/Applications/Creator Micro AI.app"), home: home))
@@ -82,6 +117,10 @@ enum SetupTests {
                         "{\"type\":\"complete\",\"matches\":1}\n",
                         "{\"type\":\"complete\",\"matches\":true,\"extra\":1}\n"] {
             precondition(!decode(invalid).succeeded)
+        }
+        for (output, finished) in [(completed, true), ("{\"type\":\"failed\"}\n", true), ("", false), ("\n", false),
+                                   (String(completed.dropLast()), false), ("{\"type\":\"backup\"}\n", false), (completed + "{", false)] {
+            precondition(SetupDeviceOperation.isFinished(Data(output.utf8)) == finished, output)
         }
         let backup = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Creator Micro AI/backups/device-fixture/keymap.before.json").path

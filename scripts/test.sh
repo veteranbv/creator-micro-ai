@@ -42,11 +42,11 @@ if [[ "$(/usr/bin/uname -s)" == Darwin ]]; then
     -module-cache-path build/module-cache -o build/tests/workspace-selection
   build/tests/workspace-selection
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/SetupState.swift helper/Sources/SetupDeviceOperation.swift \
-    helper/Sources/VendorChild.swift tests/setup-state.swift \
+    helper/Sources/VendorChild.swift helper/Sources/BridgePipe.swift tests/setup-state.swift \
     -module-cache-path build/module-cache -framework AppKit -o build/tests/setup-state
   build/tests/setup-state
   "$compiler" -tools-directory "${compiler%/*}" -sdk "$sdk" helper/Sources/SetupWindow.swift helper/Sources/SetupState.swift \
-    helper/Sources/SetupDeviceOperation.swift helper/Sources/VendorChild.swift helper/Sources/LayerSelection.swift helper/Sources/HelperHealth.swift tests/setup-window.swift \
+    helper/Sources/SetupDeviceOperation.swift helper/Sources/VendorChild.swift helper/Sources/BridgePipe.swift helper/Sources/LayerSelection.swift helper/Sources/HelperHealth.swift tests/setup-window.swift \
     -module-cache-path build/module-cache -framework AppKit -o build/tests/setup-window
   build/tests/setup-window --render
   build/tests/setup-window --lifecycle
