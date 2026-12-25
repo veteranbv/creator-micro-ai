@@ -56,8 +56,11 @@ async function configure(command, restorePath, kit, options = {}) {
     log('Device readback verified. Restart Input to refresh its cached labels. Run the physical acceptance checklist.');
     return { matches: command === '--apply' };
   } finally {
-    // The result is already known here. A failed close must not turn a verified write into a failed one.
-    try { await comm.disconnect(); } catch {}
+    // The result is already known here. A failed or stuck close must not turn a verified write into a failed one.
+    let timer;
+    const limit = new Promise(resolve => { timer = setTimeout(resolve, options.closeTimeoutMs ?? 2000); });
+    try { await Promise.race([comm.disconnect(), limit]); } catch {}
+    clearTimeout(timer);
   }
 }
 if (require.main === module) {
@@ -78,6 +81,10 @@ if (require.main === module) {
     if (setup) emit({ type: 'failed' });
     else console.error('Device operation failed. No raw device data was logged. If a write was attempted, restore your recovery copy.');
     process.exitCode = 1;
-  }).finally(() => clearTimeout(deadline));
+  }).finally(() => {
+    clearTimeout(deadline);
+    // A device that did not close would keep this process alive.
+    process.exit();
+  });
 }
 module.exports = { configure };

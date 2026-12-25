@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
+const {spawn}=require('node:child_process');
 const {configure}=require('../device/configure');
 
 for(const [kind,initial] of [['malformed','{broken'],['unsupported','{"version":2}'],['unreadable',null]]) test('restore repairs '+kind+' current data',async()=>{
@@ -143,6 +144,39 @@ test('the profile check opens a device that the kit calls '+deviceType,async()=>
   WLDeviceCommImpl:class{async connect(){return true;}async disconnect(){}},
   WLRPCApi:class{async readFileChunked(){return JSON.stringify({version:1,profiles:[],macros:[]});}}};
  assert.deepEqual(await configure('--check',undefined,kit,{log:()=>{}}),{matches:false});
+});
+
+// The device was read back before the close, so the close cannot change the result.
+for(const [name,disconnect] of [['stuck',()=>new Promise(()=>{})],['failed',async()=>{throw Error('PRIVATE_SENTINEL');}],
+ ['late and failed',()=>new Promise((_,reject)=>setTimeout(()=>reject(Error('PRIVATE_SENTINEL')),40))]])
+test('a '+name+' close does not change a verified result',{timeout:5000},async t=>{
+ const base=fs.mkdtempSync(path.join(os.tmpdir(),'profile-test-'));
+ t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+ let data='{"version":1,"profiles":[],"macros":[]}';
+ const kit={WLDeviceDiscovery:class{findWLDevices(){return [{deviceType:'creator_micro_v2'}];}},
+  WLDeviceCommImpl:class{async connect(){return true;}disconnect(){return disconnect();}},
+  WLRPCApi:class{async readFileChunked(){return data;}async writeFileChunkedFromStr(file,value){data=value;return {ok:true};}}};
+ const started=Date.now();
+ assert.deepEqual(await configure('--apply',undefined,kit,{backupBase:base,log:()=>{},closeTimeoutMs:20}),{matches:true});
+ assert.ok(Date.now()-started<2000);
+ await new Promise(resolve=>setTimeout(resolve,60));
+});
+
+for(const close of ['return new Promise(()=>{});','throw Error();'])
+test('the profile command ends when the device stays open after: '+close,{timeout:10000},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'profile-test-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const vendor=path.join(dir,'vendor.js');
+ fs.writeFileSync(vendor,`const Module=require('node:module'),load=Module._load;
+const kit={WLDeviceDiscovery:class{findWLDevices(){return [{deviceType:'creator_micro_v2'}];}},
+ WLDeviceCommImpl:class{async connect(){setInterval(()=>{},1000);return true;}async disconnect(){${close}}},
+ WLRPCApi:class{async readFileChunked(){return '{"version":1,"profiles":[],"macros":[]}';}}};
+Module._load=function(name,...rest){return name.endsWith('/wl-device-kit')?kit:Reflect.apply(load,this,[name,...rest]);};`);
+ const child=spawn(process.execPath,['-r',vendor,path.join(__dirname,'../device/configure.js'),'--setup','--check'],{stdio:['ignore','pipe','ignore']});
+ t.after(()=>child.kill('SIGKILL'));
+ let output='';child.stdout.on('data',data=>{output+=data;});
+ const ended=await Promise.race([new Promise(resolve=>child.once('close',resolve)),new Promise(resolve=>setTimeout(resolve,8000,'still running'))]);
+ assert.equal(ended,0);assert.equal(output,'{"type":"complete","matches":false}\n');
 });
 
 // Every refusal below must happen before the device is written.

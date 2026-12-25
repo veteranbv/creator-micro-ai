@@ -9,17 +9,28 @@ final class SetupDeviceOperation {
     struct Result { let matches: Bool; let backup: URL?; let succeeded: Bool }
     private var process: Process?
     private var deadline: DispatchWorkItem?
+    private let makeProcess: (String, URL?) -> Process?
 
-    func run(command: String, backup: URL? = nil, completion: @escaping (Result) -> Void) {
-        guard process == nil, ["--check", "--apply", "--restore"].contains(command),
-              let resources = Bundle.main.resourceURL else {
-            completion(Result(matches: false, backup: nil, succeeded: false)); return
-        }
-        let task = Process(), pipe = Pipe()
+    init(makeProcess: @escaping (String, URL?) -> Process? = SetupDeviceOperation.makeVendorProcess) {
+        self.makeProcess = makeProcess
+    }
+
+    static func makeVendorProcess(command: String, backup: URL?) -> Process? {
+        guard let resources = Bundle.main.resourceURL else { return nil }
+        let task = Process()
         task.executableURL = URL(fileURLWithPath: "/Applications/input.app/Contents/MacOS/input")
         task.arguments = [resources.appendingPathComponent("device/configure.js").path, "--setup", command]
         if let backup { task.arguments?.append(backup.path) }
         task.environment = VendorChild.environment()
+        return task
+    }
+
+    func run(command: String, backup: URL? = nil, completion: @escaping (Result) -> Void) {
+        guard process == nil, ["--check", "--apply", "--restore"].contains(command),
+              let task = makeProcess(command, backup) else {
+            completion(Result(matches: false, backup: nil, succeeded: false)); return
+        }
+        let pipe = Pipe()
         task.standardInput = FileHandle.nullDevice
         task.standardOutput = pipe
         task.standardError = FileHandle.nullDevice
@@ -40,19 +51,18 @@ final class SetupDeviceOperation {
         DispatchQueue.main.asyncAfter(deadline: .now() + 35, execute: timeout)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var output = Data(), overflow = false
-            do {
-                while let chunk = try pipe.fileHandleForReading.read(upToCount: 4096), !chunk.isEmpty {
-                    guard output.count + chunk.count <= 16384 else {
-                        overflow = true
-                        if task.isRunning { kill(task.processIdentifier, SIGKILL) }
-                        break
-                    }
-                    output.append(chunk)
-                }
-            } catch { overflow = true; if task.isRunning { kill(task.processIdentifier, SIGKILL) } }
+            // The configurator reports its result last. A stuck USB close can keep it from
+            // ending even then, so do not wait for that, and do not judge by how it ends.
+            while !overflow, !Self.isFinished(output) {
+                let chunk = BridgePipe.readAvailable(from: pipe.fileHandleForReading)
+                if chunk.isEmpty { break }
+                output.append(chunk)
+                overflow = output.count > 16384
+            }
+            if task.isRunning { kill(task.processIdentifier, SIGKILL) }
             task.waitUntilExit()
             try? pipe.fileHandleForReading.close()
-            let result = Self.decode(output, success: !overflow && task.terminationStatus == 0)
+            let result = Self.decode(output, success: !overflow)
             DispatchQueue.main.async {
                 self?.deadline?.cancel()
                 self?.deadline = nil
@@ -60,6 +70,12 @@ final class SetupDeviceOperation {
                 completion(result)
             }
         }
+    }
+
+    static func isFinished(_ data: Data) -> Bool {
+        guard data.last == 10, let line = data.split(separator: 10).last,
+              let event = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { return false }
+        return ["complete", "failed"].contains(event["type"] as? String)
     }
 
     static func decode(_ data: Data, success: Bool) -> Result {
